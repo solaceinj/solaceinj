@@ -70,7 +70,7 @@ class NativeWindow:
 class CustomizeTests(unittest.TestCase):
 
     def setUp(self):
-        self.temporary = tempfile.TemporaryDirectory(dir='/tmp/opencode' if Path('/tmp/opencode').is_dir() else None)
+        self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.directory = Path(self.temporary.name)
         self.app = solace.Api.__new__(solace.Api)
@@ -161,9 +161,11 @@ class CustomizeTests(unittest.TestCase):
         self.assertEqual(result['name'], 'Gökyüzü güzel.jpeg')
         self.assertTrue(result['wallpapers'][0]['selected'])
         self.assertEqual(result['wallpapers'][0]['name'], result['name'])
-        saved = json.loads(self.app.settings.path.read_text())
+        saved = json.loads(self.app.settings.path.read_text(encoding='utf-8'))
         self.assertEqual(saved['wallpaper'], result['current'])
         self.assertEqual(saved['wallpaper_names'][result['current']], result['name'])
+        self.app.settings = solace.Settings(self.directory)
+        self.assertEqual(self.app.list_wallpapers(), result)
 
     def test_builtin_wallpapers_are_listed_selected_and_reloaded(self):
         expected = (
@@ -386,7 +388,7 @@ class CustomizeTests(unittest.TestCase):
 
     def test_legacy_wallpaper_name_is_migrated(self):
         first = self.upload('Legacy Name.jpg')
-        data = json.loads(self.app.settings.path.read_text())
+        data = json.loads(self.app.settings.path.read_text(encoding='utf-8'))
         data.pop('wallpaper_names')
         solace.atomic_json(self.app.settings.path, data)
         self.app.settings = solace.Settings(self.directory)

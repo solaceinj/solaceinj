@@ -106,6 +106,15 @@ Linux builds use Wine and Windows Python:
 
 ```
 
+Browser and Lua worker tests:
+
+```bash
+npm ci
+npx playwright-core install firefox
+npm run test:browser
+npm run test:worker
+```
+
 ## Credits
 
 * **offp001** — Main App

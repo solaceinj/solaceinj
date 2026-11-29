@@ -8091,7 +8091,7 @@ class Api:
             if path is None:
                 return {'ok': False, 'cancelled': True}
             pending = path.with_name(path.name + '.' + uuid.uuid4().hex + '.tmp')
-            pending.write_text(source, encoding='utf-8')
+            pending.write_bytes(source.encode('utf-8'))
             replace_shared_file(pending, path)
             return {'ok': True, 'name': path.name}
         except (OSError, ValueError, UnicodeError) as error:
@@ -8701,8 +8701,7 @@ def build_windows():
     command = python_command()
     backup_executable(ROOT / EXECUTABLE_NAME)
     environment = {**os.environ, 'WINEDEBUG': '-all', 'PYTHONIOENCODING': 'utf-8'}
-    temporary_root = '/tmp/opencode' if sys.platform != 'win32' and Path('/tmp/opencode').is_dir() else None
-    with tempfile.TemporaryDirectory(prefix='solace-build-', dir=temporary_root) as directory:
+    with tempfile.TemporaryDirectory(prefix='solace-build-') as directory:
         stage = Path(directory)
         for filename in SOURCES + ASSETS:
             if (ROOT / filename).is_dir():

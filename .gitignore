@@ -6,6 +6,7 @@ dist/
 *.spec
 .venv/
 venv/
+node_modules/
 data/
 *.log
 .DS_Store

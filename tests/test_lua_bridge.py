@@ -91,7 +91,7 @@ class LuaValidationTests(unittest.TestCase):
 
 class LuaFixture(unittest.TestCase):
     def setUp(self):
-        temporary = tempfile.TemporaryDirectory(dir='/tmp/opencode' if Path('/tmp/opencode').is_dir() else None)
+        temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         for name in ('windows_api', 'external_windows_api', 'foreground_process'):
@@ -693,7 +693,7 @@ class LuaManagerTests(LuaFixture):
 
 class LuaApiTests(unittest.TestCase):
     def setUp(self):
-        temporary = tempfile.TemporaryDirectory(dir='/tmp/opencode' if Path('/tmp/opencode').is_dir() else None)
+        temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.path = self.root / 'fixture.luau'
@@ -764,6 +764,18 @@ class LuaApiTests(unittest.TestCase):
                 self.assertTrue(self.app.save_lua_script('return 1', name)['ok'])
                 self.assertEqual(self.app.window.create_file_dialog.call_args.kwargs['save_filename'], 'script.lua')
 
+    def test_save_preserves_utf8_bytes_and_line_endings(self):
+        for ending in ('\n', '\r\n', '\r', ''):
+            with self.subTest(ending=repr(ending)):
+                source = 'print("ö🙂")' + ending
+                self.assertTrue(self.app.save_lua_script(source)['ok'])
+                self.assertEqual(self.path.read_bytes(), source.encode('utf-8'))
+                self.assertEqual(self.app.load_lua_script()['source'], source)
+        source = 'print("ö🙂")\r\nprint("merhaba")\nreturn true\r'
+        self.assertTrue(self.app.save_lua_script(source)['ok'])
+        self.assertEqual(self.path.read_bytes(), source.encode('utf-8'))
+        self.assertEqual(self.app.load_lua_script()['source'], source)
+
     def test_invalid_source_is_rejected_before_dialog(self):
         self.path.write_text('original', encoding='utf-8')
         for source in (None, True, b'print(1)', 'x\x00y', 'x' * 65537, 'é' * 32769, '\ud800'):
@@ -784,7 +796,7 @@ class LuaApiTests(unittest.TestCase):
 
     def test_temporary_write_failure_preserves_existing_file(self):
         self.path.write_text('original', encoding='utf-8')
-        with patch.object(Path, 'write_text', side_effect=OSError('Fixture failure')):
+        with patch.object(Path, 'write_bytes', side_effect=OSError('Fixture failure')):
             result = self.app.save_lua_script('replacement')
         self.assertFalse(result['ok'])
         self.assertEqual(self.path.read_text(encoding='utf-8'), 'original')
