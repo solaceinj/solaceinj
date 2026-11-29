@@ -286,17 +286,18 @@ test('Solace branding, standalone Lua VM placement and shared main navigation', 
   assert.equal(result.discordAction, true);
 });
 
-test('main navigation is horizontal with accessible labels expanding right on hover and focus', async page => {
+test('compact navigation keeps labels visible and scrolls below the title actions', async page => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const alignment = await page.evaluate(() => {
     const nav = document.querySelector('.nav').getBoundingClientRect();
     const actions = document.querySelector('.window-actions').getBoundingClientRect();
     const buttons = [...document.querySelectorAll('.navbtn')].map(button => button.getBoundingClientRect());
-    return { navCenter: (nav.left + nav.right) / 2, buttonsCenter: (buttons[0].left + buttons.at(-1).right) / 2,
-      navRight: nav.right, actionsLeft: actions.left };
+    return { navLeft: nav.left, buttonsLeft: buttons[0].left, navTop: nav.top, actionsBottom: actions.bottom,
+      titleHeight: document.querySelector('.titlebar').getBoundingClientRect().height };
   });
-  assert(Math.abs(alignment.navCenter - alignment.buttonsCenter) <= 2, JSON.stringify(alignment));
-  assert(alignment.actionsLeft >= alignment.navRight + 14, JSON.stringify(alignment));
+  assert(Math.abs(alignment.navLeft - alignment.buttonsLeft) <= 2, JSON.stringify(alignment));
+  assert(alignment.navTop >= alignment.actionsBottom, JSON.stringify(alignment));
+  assert(alignment.titleHeight <= 64, JSON.stringify(alignment));
   const navigation = await page.evaluate(() => [...document.querySelectorAll('.navbtn')].map(button => {
     const rect = button.getBoundingClientRect();
     const label = button.querySelector('.nav-label');
@@ -328,8 +329,8 @@ test('main navigation is horizontal with accessible labels expanding right on ho
       opacity: Number(getComputedStyle(label).opacity),
       duration: Math.max(...styles.flatMap(style => [...seconds(style.transitionDuration), ...seconds(style.animationDuration)])) };
   });
-  const collapsed = await labelState();
-  assert(collapsed.width <= 1 || collapsed.opacity === 0, JSON.stringify(collapsed));
+  const resting = await labelState();
+  assert(resting.width > 4 && resting.opacity === 1, JSON.stringify(resting));
   await page.locator('.navbtn[data-page="flags"]').hover();
   await page.waitForFunction(() => {
     const label = document.querySelector('.navbtn[data-page="flags"] .nav-label');
@@ -337,7 +338,7 @@ test('main navigation is horizontal with accessible labels expanding right on ho
   }, null, { timeout: 3000 });
   const hovered = await labelState();
   assert(hovered.width > 4 && hovered.opacity === 1, JSON.stringify(hovered));
-  assert(hovered.nextLeft > collapsed.nextLeft + 5, JSON.stringify({ collapsed, hovered }));
+  assert(Math.abs(hovered.nextLeft - resting.nextLeft) < 1, JSON.stringify({ resting, hovered }));
   assert(hovered.nextLeft >= hovered.buttonRight, JSON.stringify(hovered));
   assert(hovered.textLeft >= hovered.iconRight - 1 && hovered.right > hovered.iconRight, JSON.stringify(hovered));
   assert(hovered.duration <= .01, JSON.stringify(hovered));
@@ -352,6 +353,101 @@ test('main navigation is horizontal with accessible labels expanding right on ho
   assert(focused.width > 4 && focused.opacity === 1, JSON.stringify(focused));
   assert(focused.textLeft >= focused.iconRight - 1, JSON.stringify(focused));
   assert.equal(await page.evaluate(() => app.page), 'lua', 'focusing a navigation icon must not activate its page');
+  await page.setViewportSize({ width: 395, height: 539 });
+  assert(await page.evaluate(() => {
+    const nav = document.querySelector('.nav');
+    return nav.scrollWidth > nav.clientWidth && document.documentElement.scrollWidth <= innerWidth;
+  }));
+  await page.locator('.navbtn[data-page="settings"]').focus();
+  assert(await page.evaluate(() => {
+    const nav = document.querySelector('.nav').getBoundingClientRect();
+    const button = document.activeElement.getBoundingClientRect();
+    return button.left >= nav.left - 1 && button.right <= nav.right + 1;
+  }));
+});
+
+test('compact External panels retain working sliders, switches, bindings and keyboard tabs', async page => {
+  await page.evaluate(() => {
+    externalModel.settings = { aim: { enabled: false, key: 2, mode: 'mouse', fov: 90 }, checks: { team: true }, prediction: { enabled: false, lead: 0.12 } };
+    externalModel.schema = [
+      { tab: 'visuals', title: 'Visuals', controls: [] },
+      { tab: 'combat', pane: 'aim', title: 'Aim', controls: [
+        { field: 'aim.enabled', label: 'Enabled', kind: 'bool' },
+        { field: 'aim.key', label: 'Key', kind: 'key' },
+        { field: 'aim.mode', label: 'Method', kind: 'choice', choices: [{ value: 'mouse', label: 'Mouse' }, { value: 'camera', label: 'Camera' }] },
+        { field: 'aim.fov', label: 'FOV radius', kind: 'number', minimum: 0, maximum: 360, step: 1 },
+      ] },
+      { tab: 'combat', pane: 'aim', title: 'Target checks', controls: [{ field: 'checks.team', label: 'Skip teammates', kind: 'bool' }] },
+      { tab: 'combat', pane: 'aim', title: 'Prediction', controls: [
+        { field: 'prediction.enabled', label: 'Velocity prediction', kind: 'bool' },
+        { field: 'prediction.lead', label: 'Horizontal lead', kind: 'number', minimum: 0, maximum: 2, step: 0.01 },
+      ] },
+      { tab: 'combat', pane: 'trigger', title: 'Trigger', controls: [] },
+    ];
+    uiTest.calls.externalSettings = [];
+    window.pywebview.api.set_external_setting = async (field, value) => {
+      uiTest.calls.externalSettings.push({ field, value });
+      return { ok: true, settings: structuredClone(externalModel.settings) };
+    };
+    switchPage('external');
+  });
+  await page.setViewportSize({ width: 395, height: 420 });
+  await page.locator('#external-tab-visuals').focus();
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await page.locator('#external-tab-combat').getAttribute('aria-selected'), 'true');
+  assert.equal(await page.locator('#external-tab-combat').getAttribute('tabindex'), '0');
+  assert.equal(await page.locator('#external-tab-visuals').getAttribute('tabindex'), '-1');
+  await page.keyboard.press('End');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'external-tab-explorer');
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'external-tab-explorer');
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowRight');
+  await page.locator('#external-pane-aim').focus();
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'external-pane-trigger');
+  assert.equal(await page.locator('#external-controls').getAttribute('aria-labelledby'), 'external-pane-trigger');
+  await page.keyboard.press('Home');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'external-pane-aim');
+  assert(await page.evaluate(() => {
+    const columns = [...document.querySelectorAll('.external-column')].map(node => node.getBoundingClientRect());
+    const enabled = document.querySelector('[data-external-field="aim.enabled"]');
+    const key = document.querySelector('[data-external-key="aim.key"]');
+    const dot = getComputedStyle(enabled.querySelector('.check-dot'));
+    return columns.length === 2 && columns[1].left > columns[0].right && Math.abs(columns[0].top - columns[1].top) < 1
+      && enabled.parentElement === key.closest('.external-activation') && dot.borderRadius === '50%'
+      && document.documentElement.scrollWidth <= innerWidth;
+  }));
+  await page.click('[data-external-field="aim.enabled"]');
+  assert.equal(await page.locator('[data-external-field="aim.enabled"]').getAttribute('aria-checked'), 'true');
+  await page.click('[data-external-key="aim.key"]');
+  await page.keyboard.press('F6');
+  assert.equal(await page.locator('[data-external-key="aim.key"]').textContent(), 'F6');
+  await page.selectOption('#external-aim-mode', 'camera');
+  const slider = page.locator('#external-aim-fov');
+  await slider.focus();
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await slider.inputValue(), '91');
+  assert.equal(await page.locator('input[type="number"][data-external-field="aim.fov"]').inputValue(), '91');
+  assert(Math.abs(parseFloat(await slider.evaluate(node => node.style.getPropertyValue('--range-fill'))) - 91 / 360 * 100) < 0.01);
+  await page.fill('input[type="number"][data-external-field="aim.fov"]', '180');
+  assert.equal(await slider.inputValue(), '180');
+  assert.equal(await slider.evaluate(node => node.style.getPropertyValue('--range-fill')), '50%');
+  await slider.scrollIntoViewIfNeeded();
+  const rect = await slider.boundingBox();
+  await page.mouse.move(rect.x + 7, rect.y + rect.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(rect.x + rect.width - 8, rect.y + rect.height / 2, { steps: 8 });
+  await page.mouse.up();
+  assert(Number(await slider.inputValue()) > 330);
+  await page.waitForFunction(() => uiTest.calls.externalSettings.some(call => call.field === 'aim.fov' && call.value > 330));
+  await page.setViewportSize({ width: 395, height: 300 });
+  const before = await page.locator('.page-external > .external-tabs').boundingBox();
+  await page.evaluate(() => { document.getElementById('external-body').scrollTop = 10000; });
+  const after = await page.locator('.page-external > .external-tabs').boundingBox();
+  assert.equal(before.y, after.y);
+  assert(await page.evaluate(() => document.getElementById('external-body').scrollTop > 0));
 });
 
 test('Solace appearance defaults, title actions and theme logos follow the selected palette', async page => {

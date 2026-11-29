@@ -132,11 +132,11 @@ def matches_identity(document, identity):
         return bool(identity and document.get('identity') == identity)
     return bool(identity and identity.get('version') and (document.get('version') == identity['version'].lower()))
 
-def download_version_offsets(url, version, parse, get=None, cancel=None, *, latest_fallback=True):
-    urls = (url,)
+def download_version_offsets(url, version, parse, get=None, cancel=None, *, latest_fallback=True, alternate_urls=()):
+    urls = (url, *alternate_urls)
     if version:
-        base, name = url.rsplit('/', 1)
-        urls = (base + '/' + version + '/' + name,)
+        urls = tuple(base + '/' + version + '/' + name
+            for base, name in (address.rsplit('/', 1) for address in urls))
         if latest_fallback:
             urls += (url,)
     failure = None
@@ -1918,7 +1918,11 @@ def parse_external_profile(content):
     if not isinstance(content, str) or len(content.encode('utf-8')) > DOWNLOAD_MAX_BYTES:
         raise ValueError('External profile too large')
     if content.lstrip().startswith('{'):
-        return validate_external_profile(config_json(content))
+        document = config_json(content)
+        if isinstance(document, dict) and 'schema' not in document:
+            document = {'schema': 1, 'version': document.get('Roblox Version'),
+                'source': 'theo', 'offsets': document.get('Offsets')}
+        return validate_external_profile(document)
     versions = set(item.lower() for item in re.findall(
         r'(?<![\w-])version-[a-fA-F0-9]{8,64}(?![\w-])', content))
     if len(versions) != 1:
@@ -1965,7 +1969,8 @@ class ExternalProfileStore:
     def _download(self, version, pending):
         try:
             document = download_version_offsets(EXTERNAL_OFFSET_URL, version,
-                parse_external_profile, self.get, self.cancel, latest_fallback=False)
+                parse_external_profile, self.get, self.cancel, latest_fallback=False,
+                alternate_urls=(EXTERNAL_OFFSET_URL.rsplit('/', 1)[0] + '/offsets.json',))
             with self.lock:
                 if self.cancel.is_set():
                     raise RuntimeError('Download cancelled')
@@ -1990,7 +1995,7 @@ class ExternalProfileStore:
             if self.cancel.is_set():
                 raise RuntimeError('Download cancelled')
             document = self.cached.get(version)
-            if document is not None and document['source'] != 'theo':
+            if document is not None and (document['source'] != 'theo' or document['version'] != version):
                 document = None
             path = self.directory / (version + '.json')
             if document is None and path.is_file():
@@ -3654,8 +3659,10 @@ class ExternalEngine:
         state = {'state': 'waiting', 'message': 'Waiting for Roblox', 'entities': (), 'local': None,
             'version': '', 'roots': {}, 'explorer': empty_external_explorer()}
         try:
-            if self.memory and not self.memory.process.alive():
+            if self.memory and (not self.memory.process.alive()
+                    or self.memory.profile['version'] != self.memory.process.identity.get('version', '').lower()):
                 self._detach()
+                self.retry_at = 0.0
             if refresh:
                 self.retry_at = 0.0
                 self.profile_at = -math.inf
@@ -9589,10 +9596,10 @@ def run_tests():
                 restored = ExternalProfileStore(directory, get=get)
                 profile = restored.document(EXTERNAL_FIXTURE_PROFILE['version'])
                 self.assertEqual(profile, validate_external_profile(EXTERNAL_FIXTURE_PROFILE))
-                self.assertEqual(get.call_count, 1)
+                self.assertEqual(get.call_count, 2)
                 profile['offsets']['Player']['Team'] = 0
                 self.assertNotEqual(profile, restored.document(EXTERNAL_FIXTURE_PROFILE['version']))
-                self.assertEqual(get.call_count, 1)
+                self.assertEqual(get.call_count, 2)
 
         def test_stale_download_cannot_attach(self):
             with tempfile.TemporaryDirectory() as directory:
@@ -9602,7 +9609,7 @@ def run_tests():
                     store.document('version-0123456789abcdef')
                 with self.assertRaises(ValueError):
                     store.document('version-0123456789abcdef')
-                self.assertEqual(get.call_count, 1)
+                self.assertEqual(get.call_count, 2)
                 self.assertEqual(store.document(EXTERNAL_FIXTURE_PROFILE['version'])['version'], EXTERNAL_FIXTURE_PROFILE['version'])
 
         def test_detected_version_header_is_downloaded_automatically(self):
@@ -9632,24 +9639,26 @@ def run_tests():
 
         def test_failed_version_download_never_requests_latest(self):
             with tempfile.TemporaryDirectory() as directory:
-                get = Mock(side_effect=(requests.ConnectionError('archive offline'), Response(self.header())))
+                get = Mock(side_effect=requests.ConnectionError('archive offline'))
                 store = ExternalProfileStore(directory, get=get)
                 version = EXTERNAL_FIXTURE_PROFILE['version']
                 with self.assertRaisesRegex(requests.ConnectionError, 'archive offline'):
                     store.document(version)
-                get.assert_called_once()
-                self.assertEqual(get.call_args.args[0], EXTERNAL_OFFSET_URL.rsplit('/', 1)[0]
-                    + '/' + version + '/offsets.hpp')
+                self.assertEqual([call.args[0] for call in get.call_args_list],
+                    [EXTERNAL_OFFSET_URL.rsplit('/', 1)[0] + '/' + version + '/' + name
+                        for name in ('offsets.hpp', 'offsets.json')])
                 self.assertEqual(store.cached, {})
                 self.assertFalse(store.directory.exists())
 
         def test_invalid_version_header_never_requests_latest(self):
             with tempfile.TemporaryDirectory() as directory:
-                get = Mock(side_effect=(Response('invalid'), Response(self.header())))
+                get = Mock(return_value=Response('invalid'))
                 store = ExternalProfileStore(directory, get=get)
                 with self.assertRaisesRegex(ValueError, 'External version ambiguous'):
                     store.document(EXTERNAL_FIXTURE_PROFILE['version'])
-                get.assert_called_once()
+                self.assertEqual(get.call_count, 2)
+                self.assertTrue(all('/' + EXTERNAL_FIXTURE_PROFILE['version'] + '/' in call.args[0]
+                    for call in get.call_args_list))
                 self.assertEqual(store.cached, {})
                 self.assertFalse(store.directory.exists())
 
@@ -9661,7 +9670,9 @@ def run_tests():
                     store.document('version-0123456789abcdef')
                 self.assertEqual(store.cached, {})
                 self.assertFalse(store.directory.exists())
-                get.assert_called_once()
+                self.assertEqual(get.call_count, 2)
+                self.assertTrue(all('/version-0123456789abcdef/' in call.args[0]
+                    for call in get.call_args_list))
 
         def test_version_hash_lengths_and_case_are_supported(self):
             for suffix in ('A1B2C3D4', 'ABCDEF0123456789', 'ABCD0123' * 8):
@@ -9687,14 +9698,15 @@ def run_tests():
 
         def test_force_refresh_retries_failed_cooldown(self):
             with tempfile.TemporaryDirectory() as directory:
-                get = Mock(side_effect=(requests.ConnectionError('offline'), Response(self.header())))
+                get = Mock(side_effect=(requests.ConnectionError('offline'),
+                    requests.ConnectionError('offline'), Response(self.header())))
                 store = ExternalProfileStore(directory, get=get)
                 with patch.object(time, 'monotonic', return_value=100):
                     with self.assertRaises(requests.ConnectionError):
                         store.document(EXTERNAL_FIXTURE_PROFILE['version'])
                     self.assertEqual(store.document(EXTERNAL_FIXTURE_PROFILE['version'], force=True),
                         validate_external_profile(EXTERNAL_FIXTURE_PROFILE))
-                self.assertEqual(get.call_count, 2)
+                self.assertEqual(get.call_count, 3)
                 self.assertEqual(store.failures, {})
 
         def test_cancelled_profile_skips_downloads(self):
@@ -9732,13 +9744,13 @@ def run_tests():
                 with self.subTest(status=status), tempfile.TemporaryDirectory() as directory:
                     response = requests.Response()
                     response.status_code = status
-                    get = Mock(side_effect=(requests.HTTPError(response=response), Response(self.header())))
+                    get = Mock(side_effect=requests.HTTPError(response=response))
                     store = ExternalProfileStore(directory, get=get)
                     with self.assertRaisesRegex(ValueError, 'Offsets unavailable for Roblox version-0123456789abcdef'):
                         store.document('version-0123456789abcdef')
                     self.assertEqual(store.cached, {})
                     self.assertFalse(store.directory.exists())
-                    get.assert_called_once()
+                    self.assertEqual(get.call_count, 2)
 
         def test_uncached_offline_client_has_no_fixed_fallback(self):
             with tempfile.TemporaryDirectory() as directory:
@@ -9750,7 +9762,7 @@ def run_tests():
                 self.assertFalse(store.directory.exists())
                 with self.assertRaises(requests.ConnectionError):
                     store.document(EXTERNAL_FIXTURE_PROFILE['version'])
-                self.assertEqual(get.call_count, 1)
+                self.assertEqual(get.call_count, 2)
 
         def test_local_profile_is_not_an_automatic_fallback(self):
             profile = copy.deepcopy(EXTERNAL_FIXTURE_PROFILE)

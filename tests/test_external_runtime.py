@@ -1,5 +1,6 @@
 import ast
 import copy
+import json
 import math
 from pathlib import Path
 import random
@@ -58,6 +59,81 @@ class ExternalVersionTokenTests(unittest.TestCase):
         external, theo = self.headers('// version-deadbeef-backup\n// ' + version)
         self.assertEqual(solace.parse_external_profile(external)['version'], version)
         self.assertEqual(solace.parse_theo(theo)['version'], version)
+
+    def test_provider_json_preserves_the_declared_roblox_version(self):
+        document = {'Roblox Version': self.profile['version'], 'Offsets': self.profile['offsets']}
+        self.assertEqual(solace.parse_external_profile(json.dumps(document)),
+            solace.validate_external_profile(self.profile))
+        document['Roblox Version'] = 'version-deadbeef'
+        self.assertEqual(solace.parse_external_profile(json.dumps(document))['version'], 'version-deadbeef')
+
+    def test_provider_json_requires_version_and_complete_typed_offsets(self):
+        for version, offsets in [(None, self.profile['offsets']), ('version-unknown', self.profile['offsets']),
+                (self.profile['version'], {}), (self.profile['version'], [])]:
+            with self.subTest(version=version, offsets=type(offsets).__name__), self.assertRaises(ValueError):
+                solace.parse_external_profile(json.dumps({'Roblox Version': version, 'Offsets': offsets}))
+        document = {'Roblox Version': self.profile['version'], 'Offsets': copy.deepcopy(self.profile['offsets'])}
+        document['Offsets']['Instance']['Parent'] = True
+        with self.assertRaisesRegex(ValueError, 'Invalid external offset'):
+            solace.parse_external_profile(json.dumps(document))
+
+    def test_header_failure_recovers_only_from_same_version_json(self):
+        version = self.profile['version']
+        document = json.dumps({'Roblox Version': version, 'Offsets': self.profile['offsets']})
+        calls = []
+
+        def fetch(address, *args, **kwargs):
+            calls.append(address)
+            response = solace.requests.Response()
+            response.status_code = 404 if address.endswith('.hpp') else 200
+            response._content = b'missing' if response.status_code == 404 else document.encode('utf-8')
+            response._content_consumed = True
+            response.url = address
+            return response
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = solace.ExternalProfileStore(directory, get=fetch)
+            self.assertEqual(store.document(version), solace.validate_external_profile(self.profile))
+            self.assertEqual(calls, [f'https://offsets.imtheo.lol/{version}/offsets.hpp',
+                f'https://offsets.imtheo.lol/{version}/offsets.json'])
+            self.assertTrue((store.directory / (version + '.json')).is_file())
+
+    def test_wrong_version_json_never_becomes_a_current_profile(self):
+        version = self.profile['version']
+        calls = []
+
+        def fetch(address, *args, **kwargs):
+            calls.append(address)
+            response = solace.requests.Response()
+            response.status_code = 200
+            response._content = json.dumps({'Roblox Version': 'version-deadbeef',
+                'Offsets': self.profile['offsets']}).encode('utf-8')
+            response._content_consumed = True
+            return response
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = solace.ExternalProfileStore(directory, get=fetch)
+            with self.assertRaisesRegex(ValueError, 'Offsets unavailable for Roblox ' + version):
+                store.document(version)
+            self.assertEqual(len(calls), 2)
+            self.assertTrue(all('/' + version + '/' in address for address in calls))
+            self.assertEqual(store.cached, {})
+            self.assertFalse(store.directory.exists())
+
+    def test_background_cache_cannot_return_a_different_roblox_version(self):
+        response = solace.requests.Response()
+        response.status_code = 200
+        response._content = self.headers(self.profile['version'])[0].encode('utf-8')
+        response._content_consumed = True
+        get = Mock(return_value=response)
+        wrong = copy.deepcopy(self.profile)
+        wrong['version'] = 'version-deadbeef'
+        with tempfile.TemporaryDirectory() as directory:
+            store = solace.ExternalProfileStore(directory, get=get)
+            store.cached[self.profile['version']] = wrong
+            self.assertEqual(store.document(self.profile['version'], background=True)['version'],
+                self.profile['version'])
+            get.assert_called_once()
 
 
 class ExternalGeometryRegressionTests(unittest.TestCase):

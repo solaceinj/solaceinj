@@ -409,6 +409,20 @@ class ExternalLoadingStateTests(unittest.TestCase):
         self.assertEqual(self.status()['state'], 'ready')
         self.assertEqual(self.engine.snapshot()['state'], 'ready')
 
+    def test_changed_process_version_drops_old_profile_before_reading(self):
+        self.engine.tick(1)
+        self.assertEqual(self.engine.snapshot()['state'], 'ready')
+        self.process.identity['version'] = 'version-deadbeef'
+        with patch.object(self.process, 'read', wraps=self.process.read) as read, \
+                patch.object(self.engine.profiles, 'document', wraps=self.engine.profiles.document) as document:
+            self.engine.tick(1.04)
+        read.assert_not_called()
+        document.assert_called_once_with('version-deadbeef', force=False)
+        self.assertEqual(self.engine.snapshot()['version'], 'version-deadbeef')
+        self.assertEqual(self.engine.snapshot()['state'], 'mismatch')
+        self.assertIsNone(self.engine.memory)
+        self.assertEqual(self.process.writes, [])
+
     def test_refresh_fetch_restores_writes_and_publishes_without_locking(self):
         self.engine.config['world'].update(writes=True, speed_enabled=True)
         self.engine.tick(1)
@@ -626,7 +640,9 @@ class ExternalLoadingStateTests(unittest.TestCase):
                 self.assertFalse(reader.is_alive())
                 self.assertNotIn('error', result)
                 self.assertEqual(result['profile'], self.process.profile if offline else changed)
-                self.assertEqual(store.get.call_count, 1)
+                self.assertEqual(store.get.call_count, 2 if offline else 1)
+                self.assertTrue(all('/' + changed['version'] + '/' in call.args[0]
+                    for call in store.get.call_args_list))
 
     def test_profile_failure_recovers_without_stale_ready(self):
         self.engine.tick(1)

@@ -298,7 +298,7 @@
     await actions['startup-continue']();
     check(app.ready && document.getElementById('startup-screen').hidden && !document.getElementById('workspace-shell').hidden, 'continue opens the workspace');
     check(model.calls.showMain === 1 && !document.body.classList.contains('starting'), 'ready expands the native window exactly once');
-    check(parseFloat(getComputedStyle(document.body).borderRadius) === 8 && parseFloat(getComputedStyle(document.querySelector('.navbtn')).borderRadius) === 7, 'main window and tabs have subtle rounded corners');
+    check(parseFloat(getComputedStyle(document.body).borderRadius) === 4 && parseFloat(getComputedStyle(document.querySelector('.navbtn')).borderRadius) === 3, 'main window and compact tabs have subtle rounded corners');
     check(document.getElementById('desktop').getAttribute('aria-busy') === 'false' && !document.getElementById('workspace-shell').inert, 'startup releases keyboard access');
     model.update = { state: 'current' };
     await poll(true);
@@ -308,7 +308,7 @@
     const pageOrder = [...document.querySelectorAll('.navbtn[data-page]')].map(button => button.dataset.page);
     check(pageOrder.join('|') === 'external|flags|browse|lua|presets|scc|community|global-settings|logs|settings', 'Browse FFlags follows FFlags in main navigation');
     const navButtons = [...document.querySelectorAll('.navbtn')];
-    check(navButtons.every(button => button.getAttribute('aria-label') && button.querySelectorAll('.nav-label').length === 1 && button.querySelector('.nav-label').textContent.trim() === button.getAttribute('aria-label')), 'all navigation icons have accessible names and expanding label spans');
+    check(navButtons.every(button => button.getAttribute('aria-label') && button.querySelectorAll('.nav-label').length === 1 && button.querySelector('.nav-label').textContent.trim() === button.getAttribute('aria-label') && getComputedStyle(button.querySelector('.nav-label')).opacity === '1'), 'all navigation tabs have accessible names and permanently visible labels');
     const navRects = navButtons.map(button => button.getBoundingClientRect());
     check(navRects.every((rect, index) => rect.width > 0 && rect.height > 0 && Math.abs(rect.top - navRects[0].top) < 1 && (!index || rect.left > navRects[index - 1].left)), 'all navigation icons flow left to right in one horizontal row');
     switchPage('external');
@@ -453,7 +453,7 @@
     check(!document.querySelector('[data-preference="in_game_ui"]') && !content.textContent.includes('In-Game UI') && !content.textContent.includes('Press Insert to Toggle Menu.') && !/DearPyGui|\bDPG\b/.test(content.textContent), 'Settings omits the removed In-Game UI and DearPyGui controls');
     check(!Object.hasOwn(app.settings, 'in_game_ui') && !Object.hasOwn(app.settings, 'synenter'), 'active preferences contain neither removed setting');
     check(!document.querySelector('[data-preference="external_enabled"]') && !content.textContent.includes('Enable External'), 'Settings removes the old Enable External switch');
-    check(parseFloat(getComputedStyle(document.querySelector('.card')).borderRadius) >= 10, 'cards use increased corner radii');
+    check(parseFloat(getComputedStyle(document.querySelector('.card')).borderRadius) === 3, 'compact panels retain nearly square corners');
     check(document.querySelector('#theme-select')?.options.length === 8, 'seven themes plus custom are available');
     check(document.querySelector('#theme-select option[value="custom"]')?.textContent === 'Custom', 'custom theme is listed');
     check(document.querySelector('#theme-select option[value="dark"]')?.textContent === 'Dark', 'Dark theme is listed');
@@ -462,12 +462,13 @@
     check(customize && customize.open && customize.querySelector('summary')?.textContent.includes('Customize'), 'Customize starts expanded');
     check([...customize.querySelectorAll('#wallpaper-grid,#custom-color,#menu-opacity')].length === 3 && !document.getElementById('theme-select').closest('details'), 'Customize groups wallpaper, color and opacity while the theme remains visible');
     const topSettings = [...document.querySelectorAll('.card')].filter(card => card.querySelector('h2'));
-    check(topSettings.slice(0, 3).map(card => card.querySelector('h2').textContent.trim()).join('|') === 'Appearance|Updates|Offsets', 'Appearance, Updates and Offsets occupy the first settings row');
+    check(topSettings.slice(0, 3).map(card => card.querySelector('h2').textContent.trim()).join('|') === 'Appearance|Updates|Offsets', 'Appearance, Updates and Offsets retain their settings order');
     const topRects = topSettings.slice(0, 3).map(card => card.getBoundingClientRect());
-    check(topRects.every(rect => Math.abs(rect.top - topRects[0].top) < 1), 'first settings cards align on the same row');
+    check(Math.abs(topRects[0].top - topRects[1].top) < 1 && topRects[1].left > topRects[0].right && topRects[2].top >= Math.max(topRects[0].bottom, topRects[1].bottom), 'settings panels use two aligned compact columns');
     customize.open = true;
     await loadWallpapers();
     check(document.getElementById('menu-opacity-value').textContent === '1.00', 'window opacity defaults to 1.00');
+    check(document.getElementById('menu-opacity').style.getPropertyValue('--range-fill') === '100%', 'window opacity starts with its actual filled track');
     check([...document.querySelectorAll('#wallpaper-grid .wallpaper-item span')].map(item => item.textContent).join('|') === 'Black Nebula|Night Aurora|Light Grid|Dark Peaks|Soft Bokeh', 'five built-in wallpapers have English names');
     check(!model.settings.wallpaper && document.body.dataset.wallpaper === 'false' && !document.querySelector('#wallpaper-grid [data-wallpaper="builtin-nebula"].selected'), 'fresh settings use no wallpaper');
     check(!document.getElementById('wallpaper-name') && !content.textContent.includes('Current:'), 'Customize omits the current wallpaper caption');
@@ -522,9 +523,16 @@
     const opacity = document.getElementById('menu-opacity');
     opacity.value = '0.75';
     opacity.dispatchEvent(new Event('input', { bubbles: true }));
+    check(opacity.style.getPropertyValue('--range-fill') === '50%', 'window opacity track follows input immediately');
     await new Promise(resolve => setTimeout(resolve, 220));
     check(model.settings.menu_opacity === 0.75 && document.getElementById('menu-opacity-value').textContent === '0.75', 'window opacity saves and displays');
     check(model.settings.custom_color === '#4d9be0', 'opacity changes preserve the custom color');
+    opacity.blur();
+    app.settings.menu_opacity = 0.6;
+    syncCustomize();
+    check(Math.abs(parseFloat(opacity.style.getPropertyValue('--range-fill')) - 20) < 0.01, 'window opacity track follows synchronized settings');
+    app.settings.menu_opacity = model.settings.menu_opacity;
+    syncCustomize();
     {
       const persistOpacity = bridge.save_preferences;
       const writes = [];
