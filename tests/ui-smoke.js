@@ -63,11 +63,15 @@
     get_catalog: async (query = '', page = 0, limit = 60) => {
       const matched = rows.filter(row => row.name.includes(query));
       return { ok: true, items: matched.slice(page * limit, (page + 1) * limit).map(row => ({
-        name: row.name, full_name: row.name, clean: row.suffix, type: row.type, value: row.value,
+        name: row.name, full_name: row.name, clean: row.suffix, type: row.type, value: row.value, rva: '0x1234', default_value: row.value,
       })), count: rows.length, total: matched.length, page, revision: 1, more: (page + 1) * limit < matched.length };
     },
     apply_flags: async () => {
       model.calls.apply = (model.calls.apply || 0) + 1;
+      return { ok: true, queued: true };
+    },
+    uninject_flags: async () => {
+      model.calls.uninject = (model.calls.uninject || 0) + 1;
       return { ok: true, queued: true };
     },
     complete_startup: async () => {
@@ -302,7 +306,7 @@
     const externalNavigation = document.querySelector('[data-page="external"]');
     check(!externalNavigation.hidden && getComputedStyle(externalNavigation).display !== 'none' && !Object.hasOwn(app.settings, 'synenter'), 'fresh workspace always exposes External without an unlock key');
     const pageOrder = [...document.querySelectorAll('.navbtn[data-page]')].map(button => button.dataset.page);
-    check(pageOrder.join('|') === 'external|flags|lua|presets|scc|community|global-settings|logs|settings', 'main navigation starts with External, FFlags and Lua VM');
+    check(pageOrder.join('|') === 'external|flags|browse|lua|presets|scc|community|global-settings|logs|settings', 'Browse FFlags follows FFlags in main navigation');
     const navButtons = [...document.querySelectorAll('.navbtn')];
     check(navButtons.every(button => button.getAttribute('aria-label') && button.querySelectorAll('.nav-label').length === 1 && button.querySelector('.nav-label').textContent.trim() === button.getAttribute('aria-label')), 'all navigation icons have accessible names and expanding label spans');
     const navRects = navButtons.map(button => button.getBoundingClientRect());
@@ -324,9 +328,14 @@
     check(document.getElementById('lua-source').value === 'print("standalone smoke draft")' && !document.querySelector('[data-lua-action="execute"]').disabled, 'standalone Lua draft and local Execute survive navigation with External off');
     check(!model.settings.external_enabled && !model.external.enabled && !model.calls.beginAck && (model.calls.preferences || 0) === writesBeforeLua && externalView === null, 'opening Lua neither enables External nor starts its viewer or consent');
     switchPage('flags');
-    await fetchCatalog();
     check(document.querySelectorAll('#flag-rows tr').length === 100, '5,000 flags render only first 100 rows');
+    check(!document.getElementById('catalog-rows'), 'FFlags editor no longer includes the catalog sidebar');
+    switchPage('browse');
+    await fetchCatalog();
     check(document.querySelectorAll('.catalog-row').length < 45, 'catalog DOM stays bounded');
+    check(document.querySelector('.catalog-offset')?.textContent === '0x1234', 'Browse FFlags displays offsets');
+    check(document.querySelector('.catalog-value')?.textContent === '0', 'Browse FFlags displays source defaults');
+    switchPage('flags');
     check(document.title === 'Solace v1.0', 'Solace title includes version 1.0');
     check([...document.querySelectorAll('.version')].every(label => label.textContent === 'v1.0'), 'version labels agree on v1.0');
     model.version = 'v0.9';
@@ -340,6 +349,9 @@
     check(document.querySelector('.sidebar .brand') === null, 'duplicate sidebar brand is absent');
     await actions.apply();
     check(model.calls.apply === 1, 'Apply queues one request');
+    check(document.querySelector('[data-action="apply"]')?.previousElementSibling?.dataset.action === 'uninject', 'Un-Inject appears directly left of Apply');
+    await actions.uninject();
+    check(model.calls.uninject === 1, 'Un-Inject queues one request');
     await savePreferences({ LockF: false });
     check(model.settings.LockF === false, 'manual mode persists');
     await savePreferences({ LockF: true });

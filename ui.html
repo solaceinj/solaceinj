@@ -102,7 +102,6 @@
     .btn.ghost { background: transparent; color: var(--muted); }
     .btn.danger { background: #f5a3bc0a; color: var(--red); border-color: #f5a3bc25; }
     .btn.small { min-height: 25px; padding: 3px 7px; font-size: 10px; }
-    .manager-grid { display: grid; grid-template-columns: minmax(0, 1fr) 285px; align-items: start; gap: 16px; }
     .manager-main { min-width: 0; }
     .quickbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 9px; padding: 10px 12px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 3px; background: var(--panel); }
     .quickbar label { color: var(--muted); font-size: 10px; display: flex; align-items: center; gap: 9px; }
@@ -153,14 +152,19 @@
     .empty h3 { font-size: 11px; margin-bottom: 15px; }
     .empty .actions { justify-content: center; }
     .loadmore { display: block; margin: 13px auto; }
-    .catalog { position: sticky; top: 0; }
-    .catalog-head { display: flex; align-items: center; justify-content: space-between; padding: 13px 14px 7px; }
-    .catalog-head h2 { font-size: 11px; }
-    .catalog-tools { padding: 0 14px 12px; }
+    .catalog-tools { padding: 13px 14px 12px; }
     .catalog-caption { display: flex; align-items: center; justify-content: space-between; margin: 9px 0 0; font-size: 9px; color: var(--dim); }
     .sourcebutton { border: 0; background: transparent; color: var(--accent); font-size: 10px; padding: 0; }
-    .catalog-scroll { height: calc(100vh - 272px); min-height: 310px; max-height: 760px; overflow: auto; border-top: 1px solid var(--line); }
-    .catalog-row { display: flex; align-items: center; gap: 9px; height: 48px; padding: 9px 11px; border-bottom: 1px solid #a47bd30d; }
+    .catalog-scroll { height: calc(100vh - 245px); min-height: 260px; overflow: auto; border-top: 1px solid var(--line); }
+    .catalog-table { min-width: 580px; }
+    .catalog-table th:first-child { width: 48px; }
+    .catalog-table th:nth-child(3) { width: 130px; }
+    .catalog-table th:last-child { width: 30%; }
+    .catalog-row { height: 48px; }
+    .catalog-row td { padding: 6px 12px; }
+    .catalog-row .catalog-offset, .catalog-row .catalog-value { font: 10px var(--mono); }
+    .catalog-value span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .catalog-spacer td { padding: 0; border: 0; }
     .catalog-row:hover { background: #bc8af308; }
     .catalog-add { width: 26px; height: 25px; display: grid; place-items: center; flex-shrink: 0; border: 1px solid var(--line); border-radius: 3px; background: transparent; color: var(--accent); font: 13px var(--mono); }
     .catalog-add:hover { background: var(--raised); border-color: var(--dim); }
@@ -393,7 +397,6 @@
       .update-chip { width: 29px; height: 29px; padding: 0; justify-content: center; margin-right: 0; }
       .update-chip span:last-child { display: none; }
       .settingsgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .manager-grid { grid-template-columns: minmax(0, 1fr); }
     }
     @media (max-width: 650px) {
       .titlebar { height: 90px; grid-template-columns: 1fr auto; grid-template-rows: 42px 40px; padding: 0 10px; gap: 0; }
@@ -413,7 +416,6 @@
     }
     @media (max-width: 1120px) {
       .content { padding: 22px 18px; }
-      .manager-grid { gap: 12px; }
       .tabletoolbar .search { width: 145px; }
       th:nth-child(3) { width: 62px; }
       th:nth-child(4) { width: 78px; }
@@ -431,6 +433,7 @@
       <nav class="nav" aria-label="Main navigation">
         <button class="navbtn" data-page="external" aria-label="External"><span data-icon="sliders" aria-hidden="true"></span><span class="nav-label" aria-hidden="true">External</span></button>
         <button class="navbtn active" data-page="flags" aria-label="FFlags"><span data-icon="home" aria-hidden="true"></span><span class="nav-label" aria-hidden="true">FFlags</span><span class="navcount" id="nav-count">0</span></button>
+        <button class="navbtn" data-page="browse" aria-label="Browse FFlags"><span data-icon="search" aria-hidden="true"></span><span class="nav-label" aria-hidden="true">Browse FFlags</span></button>
         <button class="navbtn" data-page="lua" aria-label="Lua VM"><span data-icon="code" aria-hidden="true"></span><span class="nav-label" aria-hidden="true">Lua VM</span></button>
         <button class="navbtn" data-page="presets" aria-label="Saved Presets"><span data-icon="bookmark" aria-hidden="true"></span><span class="nav-label" aria-hidden="true">Saved Presets</span></button>
         <button class="navbtn" data-page="scc" aria-label="Presets"><span data-icon="grid" aria-hidden="true"></span><span class="nav-label" aria-hidden="true">Presets</span></button>
@@ -838,9 +841,9 @@ const icon = name => {
 };
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const button = (label, action, image = '', style = '') => `<button class="btn ${style}" data-action="${action}">${image ? icon(image) : ''}${label}</button>`;
-const titles = { flags: 'FFlags', external: 'External', lua: 'Lua VM', presets: 'Saved Presets', scc: 'Presets', community: 'Community FFlags', 'global-settings': 'GlobalSettings', logs: 'Console', settings: 'Settings', credits: 'Credits' };
-const stateNames = { waiting: 'Waiting for Roblox', settling: 'Roblox is starting', pending: 'Ready to apply', paused: 'Lock FFlags is paused', applying: 'Applying your FFlags', ready: 'Roblox is ready', connecting: 'Connecting to Roblox', active: 'Roblox connected', partial: 'Some FFlags need attention', error: 'Could not connect to Roblox', unsupported: 'Available on Windows' };
-const rowNames = { applied: 'Applied', missing: 'Offset unavailable', failed: 'Not applied', disabled: 'Disabled', waiting: 'Pending', unknown: 'Choose type', unsupported: 'Live string replacement unsupported' };
+const titles = { flags: 'FFlags', browse: 'Browse FFlags', external: 'External', lua: 'Lua VM', presets: 'Saved Presets', scc: 'Presets', community: 'Community FFlags', 'global-settings': 'GlobalSettings', logs: 'Console', settings: 'Settings', credits: 'Credits' };
+const stateNames = { waiting: 'Waiting for Roblox', settling: 'Roblox is starting', pending: 'Ready to apply', paused: 'Lock FFlags is paused', applying: 'Applying your FFlags', restoring: 'Restoring your FFlags', uninjected: 'FFlags removed from memory', restore_failed: 'Some FFlags could not be restored', ready: 'Roblox is ready', connecting: 'Connecting to Roblox', active: 'Roblox connected', partial: 'Some FFlags need attention', error: 'Could not connect to Roblox', unsupported: 'Available on Windows' };
+const rowNames = { applied: 'Applied', missing: 'Offset unavailable', failed: 'Not applied', restore_failed: 'Restore failed; retry Un-Inject', disabled: 'Disabled', waiting: 'Pending', unknown: 'Choose type', unsupported: 'Live string replacement unsupported' };
 const typeNames = { bool: 'Bool', int: 'Int', float: 'Float', string: 'String', log: 'Log', unknown: 'Type' };
 const updateNames = { unconfigured: '', checking: 'Checking', available: 'Update available', current: 'Up to date', no_release: 'Release unavailable', missing_asset: 'Solace.exe.zip missing', downloading: 'Downloading Solace.exe.zip', preparing: 'Preparing update', restarting: 'Restarting Solace', error: 'Update failed' };
 const app = {
@@ -959,10 +962,12 @@ function render() {
     element.classList.toggle('active', element.dataset.page === app.page);
     element.setAttribute('aria-current', element.dataset.page === app.page ? 'page' : 'false');
   });
-  const pages = { flags: flagsPage, external: externalPage, lua: luaWorkspacePage, presets: presetsPage, scc: presetsPage, community: communityPage, 'global-settings': globalSettingsPage, settings: settingsPage, credits: creditsPage, logs: logsPage };
+  const pages = { flags: flagsPage, browse: browsePage, external: externalPage, lua: luaWorkspacePage, presets: presetsPage, scc: presetsPage, community: communityPage, 'global-settings': globalSettingsPage, settings: settingsPage, credits: creditsPage, logs: logsPage };
   content.innerHTML = `<div class="page">${pages[app.page]()}</div>`;
   if (app.page === 'flags') {
     renderRows();
+  }
+  if (app.page === 'browse') {
     renderCatalog();
     if (app.loaded && app.ready && !app.catalog.loaded && !app.catalog.loading && !app.catalog.error) fetchCatalog();
     document.getElementById('catalog-scroll').addEventListener('scroll', event => {
@@ -983,8 +988,7 @@ function render() {
 }
 
 function flagsPage() {
-  return head('FFlags', button('Apply', 'apply', 'check', 'primary') + button('Import', 'import', 'upload') + button('Add FFlag', 'add', 'plus'), app.rows.length) + `
-    <div class="manager-grid">
+  return head('FFlags', button('Un-Inject', 'uninject', 'minus') + button('Apply', 'apply', 'check', 'primary') + button('Import', 'import', 'upload') + button('Add FFlag', 'add', 'plus'), app.rows.length) + `
       <div class="manager-main">
         <div class="quickbar">
           <label>${icon('monitor')}Resolution<select class="select" id="quick-resolution" aria-label="Resolution">
@@ -1011,14 +1015,17 @@ function flagsPage() {
           <div class="tablefooter"><span id="visible-count">0 FFlags</span><span>Saved</span></div>
         </section>
       </div>
-      <aside class="catalog" aria-label="Browse FFlags">
-        <div class="catalog-head"><h2>Browse FFlags</h2><button class="iconbutton" data-action="catalog-refresh" aria-label="Refresh FFlags">${icon('refresh')}</button></div>
+    `;
+}
+
+function browsePage() {
+  return head('Browse FFlags', button('Refresh', 'catalog-refresh', 'refresh')) + `
+      <section class="catalog" aria-label="Browse FFlags">
         <div class="catalog-tools"><label class="search">${icon('search')}<input id="catalog-search" type="search" placeholder="Search all FFlags" aria-label="Search all FFlags" value="${esc(app.catalog.query)}"></label>
           <div class="catalog-caption"><span id="catalog-count">FFlags</span><button class="sourcebutton" id="catalog-source-label" data-action="catalog-source">${esc(app.settings.offset_source)}</button></div>
         </div>
-        <div class="catalog-scroll" id="catalog-scroll"><div id="catalog-rows"></div><button class="btn ghost loadmore hidden" id="catalog-more" data-action="catalog-more">Load more</button></div>
-      </aside>
-    </div>`;
+        <div class="catalog-scroll" id="catalog-scroll"><table class="catalog-table" aria-label="FFlag offsets and default values"><thead><tr><th scope="col">Add</th><th scope="col">FFlag</th><th scope="col">Offset</th><th scope="col">Default value</th></tr></thead><tbody id="catalog-rows"></tbody></table><button class="btn ghost loadmore hidden" id="catalog-more" data-action="catalog-more">Load more</button></div>
+      </section>`;
 }
 
 function filteredRows() {
@@ -1026,7 +1033,7 @@ function filteredRows() {
   const query = app.query.toLowerCase();
   return app.rows.filter(row => (!query || row.name.toLowerCase().includes(query)) &&
     (app.filter === 'all' || app.filter === 'active' && app.status.flags[row.name] === 'applied' ||
-      app.filter === 'issues' && (row.duplicate || row.missing || row.needs_type || ['missing', 'failed', 'unsupported'].includes(app.status.flags[row.name]))));
+      app.filter === 'issues' && (row.duplicate || row.missing || row.needs_type || ['missing', 'failed', 'unsupported', 'restore_failed'].includes(app.status.flags[row.name]))));
 }
 
 function warningClass(row) {
@@ -1065,7 +1072,7 @@ function updateRowStatus() {
     const row = rowIndex.ids.get(element.dataset.rowstatus);
     const state = row?.duplicate ? 'duplicate' : row?.missing ? 'missing' : row?.needs_type ? 'unknown' : row && !row.enabled ? 'disabled' : app.status.flags[row?.name] || 'waiting';
     if (element.dataset.state === state) return;
-    const tone = state === 'applied' ? 'good' : ['missing', 'unknown'].includes(state) ? 'warn' : ['failed', 'duplicate'].includes(state) ? 'bad' : '';
+    const tone = state === 'applied' ? 'good' : ['missing', 'unknown'].includes(state) ? 'warn' : ['failed', 'duplicate', 'restore_failed'].includes(state) ? 'bad' : '';
     element.title = state === 'duplicate' ? 'Duplicate FFlag' : rowNames[state] || state;
     element.setAttribute('aria-label', element.title);
     element.innerHTML = `<span class="dot ${tone}"></span>`;
@@ -1075,11 +1082,13 @@ function updateRowStatus() {
 
 function updateStatus() {
   const state = app.status.state;
-  const tone = ['active', 'ready'].includes(state) ? 'good' : ['partial', 'paused', 'pending'].includes(state) ? 'warn' : state === 'error' ? 'bad' : '';
+  const tone = ['active', 'ready'].includes(state) ? 'good' : ['partial', 'paused', 'pending', 'restoring'].includes(state) ? 'warn' : ['error', 'restore_failed'].includes(state) ? 'bad' : '';
   document.getElementById('side-status').textContent = stateNames[state] || 'Waiting for Roblox';
   document.getElementById('side-status').title = app.status.error || '';
   const apply = document.querySelector('[data-action="apply"]');
-  if (apply) apply.disabled = ['connecting', 'applying'].includes(state);
+  if (apply) apply.disabled = ['connecting', 'applying', 'restoring', 'restore_failed'].includes(state);
+  const uninject = document.querySelector('[data-action="uninject"]');
+  if (uninject) uninject.disabled = state === 'restoring';
   const LockF = document.querySelector('[data-preference="LockF"]');
   if (LockF) LockF.setAttribute('aria-checked', String(app.settings.LockF !== false));
   document.getElementById('side-dot').className = 'dot ' + tone;
@@ -1090,6 +1099,12 @@ function updateStatus() {
 
 async function fetchCatalog(force = false, append = false) {
   const catalog = app.catalog, serial = ++catalog.serial;
+  if (!append) {
+    catalog.items = [];
+    catalog.more = false;
+    const scroll = document.getElementById('catalog-scroll');
+    if (scroll) scroll.scrollTop = 0;
+  }
   catalog.loading = true;
   catalog.error = '';
   const page = append ? catalog.page + 1 : 0;
@@ -1099,7 +1114,7 @@ async function fetchCatalog(force = false, append = false) {
   catalog.loading = false;
   if (result.ok) {
     Object.assign(catalog, { items: append ? catalog.items.concat(result.items) : result.items,
-      count: result.count, total: result.total, page: result.page, more: result.more, loaded: true, sourceRevision: result.revision });
+      count: result.count, total: result.total, page: result.page, more: result.more, loaded: true, sourceRevision: result.revision, valuesError: result.values_error || '' });
   } else {
     catalog.error = result.error;
     if (!append) catalog.items = [];
@@ -1114,18 +1129,20 @@ function renderCatalog() {
   indexRows();
   const catalog = app.catalog, existing = rowIndex.suffixes;
   document.getElementById('catalog-count').textContent = catalog.count ? `${catalog.count.toLocaleString('en-US')} FFlags` : 'FFlags';
+  document.getElementById('catalog-count').title = catalog.valuesError ? 'Default values unavailable. Refresh to retry.' : '';
   if (catalog.items.length) {
     const scroll = document.getElementById('catalog-scroll');
     const start = Math.max(0, Math.min(catalog.items.length - 1, Math.floor(scroll.scrollTop / 48) - 8));
     const end = Math.min(catalog.items.length, start + Math.ceil(scroll.clientHeight / 48) + 16);
     catalog.renderedStart = start;
-    list.innerHTML = `<div aria-hidden="true" style="height:${start * 48}px"></div>` + catalog.items.slice(start, end).map(entry => {
+    list.innerHTML = `<tr class="catalog-spacer" aria-hidden="true"><td colspan="4" style="height:${start * 48}px"></td></tr>` + catalog.items.slice(start, end).map(entry => {
       const added = existing.has(entry.clean);
-      return `<div class="catalog-row"><button class="catalog-add" data-catalog-add="${esc(entry.name)}" aria-label="${added ? 'Added' : 'Add'} ${esc(entry.full_name)}" ${added ? 'disabled' : ''}>${icon(added ? 'check' : 'plus')}</button><div class="catalog-name"><strong title="${esc(entry.full_name)}">${esc(entry.full_name)}</strong><small>${added ? 'Added' : entry.type === 'unknown' ? 'Choose type' : typeNames[entry.type]}</small></div></div>`;
-    }).join('') + `<div aria-hidden="true" style="height:${(catalog.items.length - end) * 48}px"></div>`;
+      const value = entry.default_value ?? '***';
+      return `<tr class="catalog-row"><td><button class="catalog-add" data-catalog-add="${esc(entry.name)}" aria-label="${added ? 'Added' : 'Add'} ${esc(entry.full_name)}" ${added ? 'disabled' : ''}>${icon(added ? 'check' : 'plus')}</button></td><td><div class="catalog-name"><strong title="${esc(entry.full_name)}">${esc(entry.full_name)}</strong><small>${added ? 'Added' : entry.type === 'unknown' ? 'Choose type' : typeNames[entry.type]}</small></div></td><td class="catalog-offset">${esc(entry.rva)}</td><td class="catalog-value"><span title="${esc(value)}">${esc(value)}</span></td></tr>`;
+    }).join('') + `<tr class="catalog-spacer" aria-hidden="true"><td colspan="4" style="height:${(catalog.items.length - end) * 48}px"></td></tr>`;
   } else {
     const label = catalog.loading ? 'Loading FFlags' : catalog.error ? 'FFlags unavailable' : catalog.loaded ? 'No results' : 'Open desktop app';
-    list.innerHTML = `<div class="empty"><div class="emptyicon">${icon('search')}</div><h3>${label}</h3>${catalog.error ? button('Retry', 'catalog-refresh', 'refresh') : ''}</div>`;
+    list.innerHTML = `<tr><td colspan="4"><div class="empty"><div class="emptyicon">${icon('search')}</div><h3>${label}</h3>${catalog.error ? button('Retry', 'catalog-refresh', 'refresh') : ''}</div></td></tr>`;
   }
   const more = document.getElementById('catalog-more');
   more.classList.toggle('hidden', !catalog.more || !!catalog.error);
@@ -2164,12 +2181,13 @@ async function poll(force = false) {
       const editing = content.contains(document.activeElement) && document.activeElement.matches('input[data-value],select[data-value],select[data-type]');
       if (app.ready && app.rowsPending && app.page === 'flags' && !editing) { renderRows(); renderCatalog(); app.rowsPending = false; }
       else if (app.ready && app.page === 'flags' && app.filter !== 'all' && previousStatus !== app.status.revision && !content.contains(document.activeElement)) renderRows();
+      if (app.ready && app.page === 'browse' && changed) renderCatalog();
       if (app.ready && presetsChanged && ['presets', 'scc'].includes(app.page)) await refreshPresets();
       if (app.ready && presetsChanged && app.page === 'community') await refreshCommunity();
       updateStatus();
       updateJobs();
       await updateStartup();
-      if (app.ready && app.page === 'flags' && app.loaded && !app.catalog.loaded && !app.catalog.loading && !app.catalog.error) fetchCatalog();
+      if (app.ready && app.page === 'browse' && app.loaded && !app.catalog.loaded && !app.catalog.loading && !app.catalog.error) fetchCatalog();
     } finally { app.polling = null; }
   })();
   return app.polling;
@@ -2423,6 +2441,7 @@ const actions = {
   'update-show': () => { app.updateDismissed = ''; updatePanel(); },
   'update-dismiss': () => { app.updateDismissed = app.updateSeen; updatePanel(); },
   apply: () => act('apply_flags', [], 'Apply queued'),
+  uninject: () => act('uninject_flags', [], 'Un-Inject queued'),
   minimize: () => api('minimize_window'),
   close: async () => {
     if (colorTimer) {
@@ -2579,7 +2598,7 @@ document.addEventListener('click', async event => {
     const result = await act('add_catalog_flag', [element.dataset.catalogAdd]);
     if (result.ok) {
       app.query = ''; app.filter = 'all';
-      document.getElementById('flag-search').value = '';
+      if (document.getElementById('flag-search')) document.getElementById('flag-search').value = '';
       renderRows(); renderCatalog();
       const pending = app.rows.find(row => row.needs_type && row.name === element.dataset.catalogAdd);
       if (pending) [...document.querySelectorAll('[data-type]')].find(select => select.dataset.type === pending.id)?.focus();

@@ -574,13 +574,30 @@ class CustomizeTests(unittest.TestCase):
         self.assertEqual(set(logos), set(solace.LOGO_COLORS))
         with Image.open(solace.RESOURCES / 'Solace.webp') as original:
             source = original.convert('RGBA')
-        for name in solace.CUSTOM_LOGO_COLORS:
-            image = solace.theme_image(name, solace.RESOURCES)
-            self.assertEqual(image.getchannel('A').tobytes(), source.getchannel('A').tobytes())
-            image.thumbnail((96, 96), Image.Resampling.LANCZOS)
-            raw = base64.b64decode(logos[name].split(',', 1)[1])
-            with Image.open(io.BytesIO(raw)) as shipped:
-                self.assertEqual(shipped.tobytes(), image.tobytes())
+        for name in solace.LOGO_COLORS:
+            with self.subTest(theme=name):
+                image = solace.theme_image(name, solace.RESOURCES)
+                self.assertEqual(image.getchannel('A').tobytes(), source.getchannel('A').tobytes())
+                image.thumbnail((96, 96), Image.Resampling.LANCZOS, reducing_gap=None)
+                raw = base64.b64decode(logos[name].split(',', 1)[1])
+                with Image.open(io.BytesIO(raw)) as shipped:
+                    self.assertEqual(shipped.mode, image.mode)
+                    self.assertEqual(shipped.size, image.size)
+                    self.assertEqual(shipped.tobytes(), image.tobytes())
+
+    def test_missing_bundled_logos_regenerate_same_pixels(self):
+        bundled = solace.theme_logos(solace.RESOURCES)
+        with patch.object(solace, 'read_limited', side_effect=FileNotFoundError):
+            generated = solace.theme_logos(solace.RESOURCES)
+        self.assertEqual(set(generated), set(bundled))
+        for name in bundled:
+            with self.subTest(theme=name):
+                raw = base64.b64decode(bundled[name].split(',', 1)[1])
+                expected = base64.b64decode(generated[name].split(',', 1)[1])
+                with Image.open(io.BytesIO(raw)) as shipped, Image.open(io.BytesIO(expected)) as image:
+                    self.assertEqual(shipped.mode, image.mode)
+                    self.assertEqual(shipped.size, image.size)
+                    self.assertEqual(shipped.tobytes(), image.tobytes())
 
     def test_bundled_logos_avoid_runtime_recolor(self):
         with patch.object(solace, 'theme_image', side_effect=AssertionError('Recolored bundled logos')):
@@ -609,7 +626,7 @@ class CustomizeTests(unittest.TestCase):
         start = html.index(marker) + len(marker)
         logo = html[start:html.index('"', start)]
         image = solace.theme_image('custom', solace.RESOURCES, '#12ab34')
-        image.thumbnail((96, 96), Image.Resampling.LANCZOS)
+        image.thumbnail((96, 96), Image.Resampling.LANCZOS, reducing_gap=None)
         self.assertEqual(logo, solace.image_data_uri(image))
         self.assertNotEqual(logo, solace.theme_logos(solace.RESOURCES)[solace.nearest_theme('#12ab34')])
 

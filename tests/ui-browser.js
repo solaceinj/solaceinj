@@ -182,7 +182,7 @@ test('Solace branding, standalone Lua VM placement and shared main navigation', 
   });
   assert.equal(result.title, 'Solace v1.0');
   assert.deepEqual(result.tabs, ['Visuals', 'Combat', 'World', 'Players', 'Explorer']);
-  assert.deepEqual(result.nav, ['external', 'flags', 'lua', 'presets', 'scc', 'community', 'global-settings', 'logs', 'settings']);
+  assert.deepEqual(result.nav, ['external', 'flags', 'browse', 'lua', 'presets', 'scc', 'community', 'global-settings', 'logs', 'settings']);
   assert.equal(result.luaHeading, 'Lua VM');
   assert.equal(result.luaEditor, true);
   assert.equal(result.canvas, false);

@@ -132,11 +132,13 @@ def matches_identity(document, identity):
         return bool(identity and document.get('identity') == identity)
     return bool(identity and identity.get('version') and (document.get('version') == identity['version'].lower()))
 
-def download_version_offsets(url, version, parse, get=None, cancel=None):
+def download_version_offsets(url, version, parse, get=None, cancel=None, *, latest_fallback=True):
     urls = (url,)
     if version:
         base, name = url.rsplit('/', 1)
-        urls = (base + '/' + version + '/' + name, url)
+        urls = (base + '/' + version + '/' + name,)
+        if latest_fallback:
+            urls += (url,)
     failure = None
     deadline = time.monotonic() + 25
     for address in urls:
@@ -1963,7 +1965,7 @@ class ExternalProfileStore:
     def _download(self, version, pending):
         try:
             document = download_version_offsets(EXTERNAL_OFFSET_URL, version,
-                parse_external_profile, self.get, self.cancel)
+                parse_external_profile, self.get, self.cancel, latest_fallback=False)
             with self.lock:
                 if self.cancel.is_set():
                     raise RuntimeError('Download cancelled')
@@ -4811,7 +4813,7 @@ def theme_logos(resources):
     logos = {}
     for theme in LOGO_COLORS:
         image = theme_image(theme, resources)
-        image.thumbnail((96, 96), Image.Resampling.LANCZOS)
+        image.thumbnail((96, 96), Image.Resampling.LANCZOS, reducing_gap=None)
         with io.BytesIO() as buffer:
             image.save(buffer, format='PNG', optimize=True)
             logos[theme] = 'data:image/png;base64,' + base64.b64encode(buffer.getvalue()).decode('ascii')
@@ -6030,6 +6032,8 @@ class LockFController:
         self._flag_retry_at = 0.0
         self._LockF = True
         self._pending_apply = 0
+        self._pending_uninject = 0
+        self._uninjected = False
         self._request_serial = 0
         self._LockF_blocked = False
         self._last_write_at = 0.0
@@ -6060,10 +6064,28 @@ class LockFController:
         if self._stop.is_set():
             raise RuntimeError('Application is closing')
         with self._lock:
+            if self._pending_uninject or self._uninjected and self._originals:
+                raise RuntimeError('Retry Un-Inject before Apply')
             self._request_serial += 1
             self._pending_apply = self._request_serial
+            self._uninjected = False
             self._LockF_blocked = False
             self._retry_at = 0
+        self._wake.set()
+
+    def request_uninject(self):
+        with self._lock:
+            if self._stop.is_set():
+                raise RuntimeError('Application is closing')
+            if self._pending_uninject:
+                return
+            self._request_serial += 1
+            self._pending_uninject = self._request_serial
+            self._pending_apply = 0
+            self._uninjected = True
+            self._generation += 1
+            self._retry_at = 0
+            self._status(state='restoring', error='')
         self._wake.set()
 
     def _finish_request(self, request):
@@ -6140,11 +6162,40 @@ class LockFController:
                 self._applied_values.pop(name, None)
                 continue
             ok, detail = injector.write_flag_at_address(kind, address, original)
-            if ok:
+            if ok and injector.read_flag_at_address(kind, address) == original:
                 del self._originals[name]
                 self._applied_values.pop(name, None)
             else:
                 self.log(f'[!] Restore failed: {name}')
+
+    def _uninject(self, request):
+        try:
+            self._stop_turbo()
+            if self._manager and self._manager.injector:
+                self._manager.injector._verify_lock_running = False
+                for thread in self._lock_threads:
+                    thread.join(timeout=6)
+                    if thread.is_alive():
+                        raise RuntimeError('FFlag worker still running')
+                with self.engine._mem_lock:
+                    for name in list(self._originals):
+                        try:
+                            self._restore([name])
+                        except Exception as error:
+                            self.log(f'[!] Restore failed: {name}: {error}')
+            if self._originals:
+                raise RuntimeError(f'Retry Un-Inject: {len(self._originals)} restores failed')
+            self._disconnect()
+            self._status(state='uninjected', pid=0, applied=0, failed=0, flags={}, error='')
+            self.log('[+] FFlags restored')
+        except Exception as error:
+            self._status(state='restore_failed', applied=0, failed=len(self._originals),
+                         flags={name: 'restore_failed' for name in self._originals}, error=str(error))
+            self.log(f'[!] Un-Inject failed: {error}')
+        finally:
+            with self._lock:
+                if self._pending_uninject == request:
+                    self._pending_uninject = 0
 
     def _disconnect(self, restore=False):
         injector = self._manager.injector if self._manager else None
@@ -6192,7 +6243,7 @@ class LockFController:
 
     def _apply(self, rows, generation, force=False):
         with self._lock:
-            if generation != self._generation or self._stop.is_set() or not force and not self._LockF:
+            if generation != self._generation or self._stop.is_set() or self._uninjected or not force and not self._LockF:
                 return
         self._stop_turbo()
         manager = self._manager
@@ -6208,7 +6259,7 @@ class LockFController:
             completed = True
             for row in rows:
                 with self._lock:
-                    if self._stop.is_set() or generation != self._generation or not force and not self._LockF:
+                    if self._stop.is_set() or generation != self._generation or self._uninjected or not force and not self._LockF:
                         completed = False
                         break
                 name, kind = (row['name'], row['type'])
@@ -6254,6 +6305,7 @@ class LockFController:
                         continue
                     ok, detail = injector.write_flag_at_address(kind, address, row['value'])
                     if ok:
+                        self._applied_values[name] = (kind, row['value'], expected)
                         self._last_write_at = time.monotonic()
                         self._last_write_generation = generation
                         readback = injector.read_flag_at_address(kind, address)
@@ -6275,6 +6327,9 @@ class LockFController:
         manager.injection_active = bool(active)
         self._applied_generation = generation if completed else -1
         self._flag_retry_at = 0
+        if self._uninjected:
+            self._status(state='restoring', error='')
+            return
         self._status(state='active' if applied and (not failed) else 'partial' if applied else 'error', pid=self._pid, applied=applied, failed=failed, flags=results, offsets=len(injector.offsets), error='' if applied else 'FFlags not applied')
         if not completed:
             self._status(state='pending', error='Apply pending')
@@ -6294,6 +6349,14 @@ class LockFController:
                 self.log('[!] Lock FFlags paused')
             self._disconnect()
             self._status(state='waiting', pid=0, applied=0, failed=0, flags={}, error='')
+        with self._lock:
+            uninjected, uninject_request = self._uninjected, self._pending_uninject
+        if uninjected:
+            if uninject_request:
+                self._uninject(uninject_request)
+            elif not self._manager or self.snapshot()['state'] != 'restore_failed':
+                self._status(state='uninjected', pid=0, applied=0, failed=0, flags={}, error='')
+            return
         if self._LockF_blocked and not request:
             self._status(state='paused', pid=0, applied=0, failed=0, flags={}, error='Review flags; click Apply')
             return
@@ -6364,15 +6427,19 @@ class LockFController:
                     self._tick()
                 except Exception as error:
                     self.log(f'[!] {error}')
-                    self._disconnect(restore=True)
-                    self._status(state='error', pid=0, applied=0, failed=0, flags={}, error=str(error))
-                    self._retry_at = time.monotonic() + 5
+                    if self._uninjected:
+                        self._uninject(self._pending_uninject)
+                    else:
+                        self._disconnect(restore=True)
+                        self._status(state='error', pid=0, applied=0, failed=0, flags={}, error=str(error))
+                        self._retry_at = time.monotonic() + 5
         except Exception as error:
             self.log(f'[!] Connection failed: {error}')
             self._status(state='error', error=str(error))
         finally:
             self._disconnect(restore=True)
 URL = 'https://offsets.imtheo.lol/fflags.hpp'
+FLAG_VALUES_URL = 'https://raw.githubusercontent.com/MaximumADHD/Roblox-FFlag-Tracker/refs/heads/main/PCDesktopClient.json'
 MAX_BYTES = 4 * 1024 * 1024
 CACHE_SECONDS = 600
 OFFSET_RE = re.compile('uintptr_t\\s+([A-Za-z_][A-Za-z0-9_]{0,159})\\s*=\\s*0x([0-9a-fA-F]{1,16})')
@@ -6393,11 +6460,58 @@ def parse_catalog(source):
         raise ValueError('No FFlags found')
     return sorted(entries.values(), key=lambda item: item['name'].casefold())
 
+class FlagDefaults:
+
+    def __init__(self, get=None, cancel=None):
+        self._get = get
+        self.cancel = cancel
+        self._lock = threading.RLock()
+        self._values = {}
+        self._names = {}
+        self._retry_at = 0
+        self.error = ''
+
+    def refresh(self, force=False):
+        with self._lock:
+            if not force and time.monotonic() < self._retry_at:
+                return
+            try:
+                data = config_json(download(FLAG_VALUES_URL, self._get, self.cancel).decode('utf-8-sig'))
+                if not isinstance(data, dict) or not 1 <= len(data) <= MAX_OFFSETS:
+                    raise ValueError('Invalid FFlag defaults')
+                values, names = {}, {}
+                for name, value in data.items():
+                    if not NAME_RE.fullmatch(name) or type(value) not in (str, bool, int, float):
+                        continue
+                    if type(value) is float and not math.isfinite(value):
+                        continue
+                    values[name] = str(value).lower() if isinstance(value, bool) else str(value)
+                    clean = source_clean_name(name)
+                    names[clean] = name if clean not in names else None
+                if not values:
+                    raise ValueError('No FFlag defaults found')
+                self._values, self._names = values, names
+                self.error = ''
+                self._retry_at = time.monotonic() + CACHE_SECONDS
+            except (ValueError, OSError, RuntimeError, requests.RequestException) as error:
+                self.error = error_message(error)
+                self._retry_at = time.monotonic() + 30
+
+    def find(self, name):
+        with self._lock:
+            full = name if name in self._values else source_clean_name(name)
+            if full not in self._values and full == name:
+                full = self._names.get(full)
+            if full not in self._values:
+                return None
+            return {'name': full, 'value': self._values[full]}
+
 class OffsetCatalog:
 
-    def __init__(self, get=None, store=None):
+    def __init__(self, get=None, store=None, defaults=None):
         self._get = get or requests.get
         self.store = store
+        self.defaults = defaults or FlagDefaults(cancel=store.cancel if store else None)
         self._lock = threading.RLock()
         self._names = []
         self._offsets = {}
@@ -6429,7 +6543,16 @@ class OffsetCatalog:
     def find(self, name):
         with self._lock:
             self._load()
-            return {'name': name, 'rva': hex(self._offsets[name])} if name in self._offsets else None
+            if name not in self._offsets:
+                return None
+            self.defaults.refresh()
+            return self._item(name)
+
+    def _item(self, name):
+        default = self.defaults.find(name)
+        return {'name': name, 'rva': hex(self._offsets[name]),
+                'default_value': default['value'] if default else None,
+                'default_name': default['name'] if default else ''}
 
     def search(self, query='', page=0, limit=60, force=False):
         query = str(query).strip().casefold()[:160]
@@ -6437,6 +6560,7 @@ class OffsetCatalog:
         start = page * limit
         with self._lock:
             self._load(force)
+            self.defaults.refresh(force)
             if query:
                 names = []
                 total = 0
@@ -6448,7 +6572,8 @@ class OffsetCatalog:
             else:
                 names = self._names[start:start + limit]
                 total = len(self._names)
-            return {'items': [{'name': name, 'rva': hex(self._offsets[name])} for name in names], 'total': total, 'count': len(self._names), 'page': page, 'more': start + limit < total}
+            return {'items': [self._item(name) for name in names], 'total': total, 'count': len(self._names), 'page': page, 'more': start + limit < total,
+                    'values_error': self.defaults.error}
 APP_NAME = 'Solace'
 DISPLAY_VERSION = 'v' + (VERSION[:-2] if VERSION.endswith('.0') else VERSION)
 DISCORD_URL = 'https://discord.gg/qPFhhKGAAq'
@@ -6530,7 +6655,7 @@ def render_html(settings=None, initial_page='flags'):
     if theme == 'custom':
         from PIL import Image
         image = theme_image('custom', RESOURCES, custom['color'])
-        image.thumbnail((96, 96), Image.Resampling.LANCZOS)
+        image.thumbnail((96, 96), Image.Resampling.LANCZOS, reducing_gap=None)
         startup_logo = image_data_uri(image)
     html = html.replace('src="solace.ico"', f'src="{startup_logo}"').replace('href="solace.ico"', f'href="{startup_logo}"')
     html = re.sub(r'(<img class="startup-logo" src=")[^"]+', lambda match: match[1] + startup_logo, html)
@@ -7478,6 +7603,16 @@ class Api:
         except (ValueError, RuntimeError) as error:
             return {'ok': False, 'error': str(error)}
 
+    def uninject_flags(self):
+        try:
+            with self.lock:
+                if self._closing:
+                    raise RuntimeError('Application is closing')
+                self.controller.request_uninject()
+            return {'ok': True, 'queued': True}
+        except RuntimeError as error:
+            return {'ok': False, 'error': str(error)}
+
     def add_flag(self, name, value):
         try:
             row = normalize_flag(name, value)
@@ -8324,11 +8459,12 @@ class Api:
         prefix, clean = flag_parts(entry['name'])
         hint = hints.get(clean)
         if not prefix:
-            prefix = self.prefixes.mapping.get(clean, '')
-        if prefix:
-            default = 'true' if 'Flag' in prefix else '' if 'String' in prefix else '0'
-            hint = normalize_flag(prefix + clean, hint['value'] if hint else default)
-        return {**entry, 'clean': clean, 'full_name': hint['name'] if hint else entry['name'], 'type': hint['type'] if hint else 'unknown', 'value': hint['value'] if hint else ''}
+            prefix = flag_parts(entry.get('default_name') or clean)[0] or self.prefixes.mapping.get(clean, '') or (hint['prefix'] if hint else '')
+        value = entry.get('default_value')
+        if value is None:
+            value = hint['value'] if hint else 'true' if 'Flag' in prefix else '' if 'String' in prefix or not prefix else '0'
+        return {**entry, 'clean': clean, 'full_name': prefix + clean,
+                'type': flag_type(prefix + clean, value) if prefix else 'unknown', 'value': value}
 
     def get_catalog(self, query='', page=0, limit=60, force=False):
         try:
@@ -8424,7 +8560,7 @@ class UiBridge:
 
     def __init__(self, app):
         names = ('add_catalog_flag', 'add_flag', 'add_prefixes', 'apply_community', 'apply_flags', 'apply_menu_opacity', 'apply_preset', 'begin_external_ack', 'cancel_external_ack', 'confirm_external_ack', 'cancel_dump', 'check_updates', 'clear_flags', 'close_window', 'complete_startup', 'debloat_draft', 'debloat_flags', 'debloat_presets', 'delete_flag', 'delete_global_setting', 'dump_offsets', 'edit_flag', 'export_flags', 'external_command', 'get_catalog', 'get_community', 'get_external_frame', 'get_external_view', 'get_global_settings', 'get_presets', 'get_raw_flags', 'get_state', 'import_flag_documents', 'import_wallpaper', 'inspect_flags', 'install_update', 'list_wallpapers', 'load_flags', 'load_preset_json', 'minimize_window', 'open_catalog_source', 'open_discord', 'open_release', 'refresh_configs', 'save_preferences', 'save_preset', 'select_offset_source', 'select_wallpaper', 'set_external_setting', 'set_flag_type', 'set_global_setting', 'set_raw_flags', 'show_main_window', 'sync_offsets', 'toggle_flag', 'validate_flags')
-        names += ('get_lua_runtime', 'load_lua_script', 'save_lua_script', 'lua_external_call')
+        names += ('get_lua_runtime', 'load_lua_script', 'save_lua_script', 'lua_external_call', 'uninject_flags')
         for name in names:
             method = getattr(app, name)
             setattr(self, name, method)
@@ -9454,10 +9590,10 @@ def run_tests():
                 restored = ExternalProfileStore(directory, get=get)
                 profile = restored.document(EXTERNAL_FIXTURE_PROFILE['version'])
                 self.assertEqual(profile, validate_external_profile(EXTERNAL_FIXTURE_PROFILE))
-                self.assertEqual(get.call_count, 2)
+                self.assertEqual(get.call_count, 1)
                 profile['offsets']['Player']['Team'] = 0
                 self.assertNotEqual(profile, restored.document(EXTERNAL_FIXTURE_PROFILE['version']))
-                self.assertEqual(get.call_count, 2)
+                self.assertEqual(get.call_count, 1)
 
         def test_stale_download_cannot_attach(self):
             with tempfile.TemporaryDirectory() as directory:
@@ -9467,7 +9603,7 @@ def run_tests():
                     store.document('version-0123456789abcdef')
                 with self.assertRaises(ValueError):
                     store.document('version-0123456789abcdef')
-                self.assertEqual(get.call_count, 2)
+                self.assertEqual(get.call_count, 1)
                 self.assertEqual(store.document(EXTERNAL_FIXTURE_PROFILE['version'])['version'], EXTERNAL_FIXTURE_PROFILE['version'])
 
         def test_detected_version_header_is_downloaded_automatically(self):
@@ -9495,44 +9631,71 @@ def run_tests():
                 self.assertEqual(get.call_args.args[0], EXTERNAL_OFFSET_URL.rsplit('/', 1)[0]
                     + '/' + profile['version'] + '/offsets.hpp')
 
-        def test_latest_recovers_failed_version_download(self):
+        def test_failed_version_download_never_requests_latest(self):
             with tempfile.TemporaryDirectory() as directory:
                 get = Mock(side_effect=(requests.ConnectionError('archive offline'), Response(self.header())))
                 store = ExternalProfileStore(directory, get=get)
-                profile = store.document(EXTERNAL_FIXTURE_PROFILE['version'])
-                self.assertEqual(profile, validate_external_profile(EXTERNAL_FIXTURE_PROFILE))
-                self.assertEqual(get.call_args_list[0].args[0], EXTERNAL_OFFSET_URL.rsplit('/', 1)[0]
-                    + '/' + profile['version'] + '/offsets.hpp')
-                self.assertEqual(get.call_args_list[1].args[0], EXTERNAL_OFFSET_URL)
-                self.assertEqual(store.failures, {})
+                version = EXTERNAL_FIXTURE_PROFILE['version']
+                with self.assertRaisesRegex(requests.ConnectionError, 'archive offline'):
+                    store.document(version)
+                get.assert_called_once()
+                self.assertEqual(get.call_args.args[0], EXTERNAL_OFFSET_URL.rsplit('/', 1)[0]
+                    + '/' + version + '/offsets.hpp')
+                self.assertEqual(store.cached, {})
+                self.assertFalse(store.directory.exists())
 
-        def test_latest_recovers_invalid_version_header(self):
+        def test_invalid_version_header_never_requests_latest(self):
             with tempfile.TemporaryDirectory() as directory:
                 get = Mock(side_effect=(Response('invalid'), Response(self.header())))
                 store = ExternalProfileStore(directory, get=get)
-                self.assertEqual(store.document(EXTERNAL_FIXTURE_PROFILE['version']),
-                    validate_external_profile(EXTERNAL_FIXTURE_PROFILE))
-                self.assertEqual(get.call_count, 2)
+                with self.assertRaisesRegex(ValueError, 'External version ambiguous'):
+                    store.document(EXTERNAL_FIXTURE_PROFILE['version'])
+                get.assert_called_once()
+                self.assertEqual(store.cached, {})
+                self.assertFalse(store.directory.exists())
 
-        def test_wrong_latest_cannot_replace_detected_version(self):
+        def test_wrong_archive_version_never_enters_cache(self):
             with tempfile.TemporaryDirectory() as directory:
-                get = Mock(side_effect=(requests.ConnectionError('primary offline'), Response(self.header())))
+                get = Mock(return_value=Response(self.header()))
                 store = ExternalProfileStore(directory, get=get)
-                with self.assertRaises(requests.ConnectionError):
+                with self.assertRaisesRegex(ValueError, 'Offsets unavailable for Roblox version-0123456789abcdef'):
                     store.document('version-0123456789abcdef')
                 self.assertEqual(store.cached, {})
-                self.assertEqual(get.call_count, 2)
+                self.assertFalse(store.directory.exists())
+                get.assert_called_once()
+
+        def test_version_hash_lengths_and_case_are_supported(self):
+            for suffix in ('A1B2C3D4', 'ABCDEF0123456789', 'ABCD0123' * 8):
+                with self.subTest(suffix=suffix), tempfile.TemporaryDirectory() as directory:
+                    profile = copy.deepcopy(EXTERNAL_FIXTURE_PROFILE)
+                    profile['version'] = 'version-' + suffix.lower()
+                    get = Mock(return_value=Response(self.header(profile)))
+                    store = ExternalProfileStore(directory, get=get)
+                    self.assertEqual(store.document('version-' + suffix), validate_external_profile(profile))
+                    get.assert_called_once()
+                    self.assertEqual(get.call_args.args[0], EXTERNAL_OFFSET_URL.rsplit('/', 1)[0]
+                        + '/' + profile['version'] + '/offsets.hpp')
+
+        def test_unknown_or_invalid_external_version_is_not_guessed(self):
+            with tempfile.TemporaryDirectory() as directory:
+                get = Mock()
+                store = ExternalProfileStore(directory, get=get)
+                for version in ('', None, '../version-1234567890abcdef', 'version-unknown',
+                    'version-' + 'a' * 65, 'version-12345678?latest=1'):
+                    with self.subTest(version=version), self.assertRaisesRegex(ValueError, 'Roblox version unavailable'):
+                        store.document(version)
+                get.assert_not_called()
 
         def test_force_refresh_retries_failed_cooldown(self):
             with tempfile.TemporaryDirectory() as directory:
-                get = Mock(side_effect=(requests.ConnectionError('offline'), requests.ConnectionError('offline'), Response(self.header())))
+                get = Mock(side_effect=(requests.ConnectionError('offline'), Response(self.header())))
                 store = ExternalProfileStore(directory, get=get)
                 with patch.object(time, 'monotonic', return_value=100):
                     with self.assertRaises(requests.ConnectionError):
                         store.document(EXTERNAL_FIXTURE_PROFILE['version'])
                     self.assertEqual(store.document(EXTERNAL_FIXTURE_PROFILE['version'], force=True),
                         validate_external_profile(EXTERNAL_FIXTURE_PROFILE))
-                self.assertEqual(get.call_count, 3)
+                self.assertEqual(get.call_count, 2)
                 self.assertEqual(store.failures, {})
 
         def test_cancelled_profile_skips_downloads(self):
@@ -9566,15 +9729,17 @@ def run_tests():
                 get.assert_not_called()
 
         def test_missing_version_reports_the_requested_version(self):
-            response = requests.Response()
-            response.status_code = 404
-            with tempfile.TemporaryDirectory() as directory:
-                get = Mock(side_effect=(requests.HTTPError(response=response), Response(self.header())))
-                store = ExternalProfileStore(directory, get=get)
-                with self.assertRaisesRegex(ValueError, 'Offsets unavailable for Roblox version-0123456789abcdef'):
-                    store.document('version-0123456789abcdef')
-                self.assertEqual(store.cached, {})
-                self.assertFalse(store.directory.exists())
+            for status in (404, 410):
+                with self.subTest(status=status), tempfile.TemporaryDirectory() as directory:
+                    response = requests.Response()
+                    response.status_code = status
+                    get = Mock(side_effect=(requests.HTTPError(response=response), Response(self.header())))
+                    store = ExternalProfileStore(directory, get=get)
+                    with self.assertRaisesRegex(ValueError, 'Offsets unavailable for Roblox version-0123456789abcdef'):
+                        store.document('version-0123456789abcdef')
+                    self.assertEqual(store.cached, {})
+                    self.assertFalse(store.directory.exists())
+                    get.assert_called_once()
 
         def test_uncached_offline_client_has_no_fixed_fallback(self):
             with tempfile.TemporaryDirectory() as directory:
@@ -9586,7 +9751,7 @@ def run_tests():
                 self.assertFalse(store.directory.exists())
                 with self.assertRaises(requests.ConnectionError):
                     store.document(EXTERNAL_FIXTURE_PROFILE['version'])
-                self.assertEqual(get.call_count, 2)
+                self.assertEqual(get.call_count, 1)
 
         def test_local_profile_is_not_an_automatic_fallback(self):
             profile = copy.deepcopy(EXTERNAL_FIXTURE_PROFILE)
@@ -9623,9 +9788,16 @@ def run_tests():
                 get = Mock(side_effect=(Response(self.header()), Response(self.header(changed))))
                 store = ExternalProfileStore(directory, get=get)
                 with patch.object(time, 'monotonic', return_value=100):
-                    store.document(EXTERNAL_FIXTURE_PROFILE['version'])
+                    first = store.document(EXTERNAL_FIXTURE_PROFILE['version'])
                     self.assertEqual(store.document(changed['version']), validate_external_profile(changed))
+                    self.assertEqual(store.document(first['version']), first)
                 self.assertEqual(get.call_count, 2)
+                self.assertEqual([call.args[0] for call in get.call_args_list], [
+                    EXTERNAL_OFFSET_URL.rsplit('/', 1)[0] + '/' + version + '/offsets.hpp'
+                    for version in (first['version'], changed['version'])])
+                restored = ExternalProfileStore(directory, get=Mock(side_effect=requests.ConnectionError('offline')))
+                self.assertEqual(restored.document(first['version']), first)
+                self.assertEqual(restored.document(changed['version']), validate_external_profile(changed))
 
         def test_preferences_are_deep_and_strict(self):
             original = default_external_settings()
@@ -12007,6 +12179,125 @@ def run_tests():
                 self.apply('{"FFloatFirst":"0.1"}')
             self.assertEqual(self.worker.snapshot()['applied'], 1)
 
+        def test_uninject_restores_first_values_and_keeps_profile(self):
+            injector = self.apply('{"DFIntFirst":"50","DFIntSecond":"60"}')
+            self.apply('{"DFIntFirst":"55","DFIntSecond":"65"}')
+            rows = copy.deepcopy(self.worker._rows)
+            self.worker.request_uninject()
+            self.assertEqual(self.worker.snapshot()['state'], 'restoring')
+            self.worker._tick()
+            self.assertEqual(injector.values, {4096: '10', 8192: '20'})
+            self.assertFalse(injector.is_attached)
+            self.assertEqual(self.worker._rows, rows)
+            self.assertEqual(self.worker._originals, {})
+            self.assertEqual(self.worker.snapshot()['state'], 'uninjected')
+            for _ in range(5):
+                self.worker._tick()
+            self.assertIsNone(self.worker._manager)
+            self.worker.set_flags(solace.parse_flags('{"DFIntFirst":"75"}'))
+            self.worker.set_LockF(False)
+            self.worker.set_LockF(True)
+            self.worker.refresh()
+            self.pids[:] = [456]
+            self.worker._tick()
+            self.assertIsNone(self.worker._manager)
+            self.worker.request_apply()
+            self.worker._tick()
+            self.assertEqual(self.worker._manager.injector.values[4096], '75')
+
+        def test_uninject_cancels_queued_manual_apply_without_client(self):
+            self.worker.set_LockF(False)
+            self.worker.set_flags(solace.parse_flags('{"DFIntFirst":"50"}'))
+            self.worker.request_apply()
+            self.pids.clear()
+            self.worker.request_uninject()
+            self.worker._tick()
+            self.assertEqual(self.worker._pending_apply, 0)
+            self.assertEqual(self.worker.snapshot()['state'], 'uninjected')
+            self.pids.append(456)
+            self.worker._tick()
+            self.assertIsNone(self.worker._manager)
+
+        def test_uninject_interrupts_forced_batch(self):
+            write = FakeInjector.write_flag_at_address
+
+            def interrupt(injector, kind, address, value):
+                result = write(injector, kind, address, value)
+                self.worker.request_uninject()
+                return result
+
+            self.worker.set_flags(solace.parse_flags('{"DFIntFirst":"50","DFIntSecond":"60"}'))
+            self.worker.request_apply()
+            with patch.object(FakeInjector, 'write_flag_at_address', interrupt):
+                self.worker._tick()
+            injector = self.worker._manager.injector
+            self.assertEqual(injector.writes, [(4096, '50')])
+            self.worker._tick()
+            self.assertEqual(injector.writes, [(4096, '50'), (4096, '10')])
+            self.assertEqual(self.worker.snapshot()['state'], 'uninjected')
+
+        def test_uninject_failed_restore_retains_ownership_for_retry(self):
+            injector = self.apply('{"DFIntFirst":"50","DFIntSecond":"60"}')
+            write = injector.write_flag_at_address
+
+            def fail_first(kind, address, value):
+                return (False, 'denied') if address == 4096 else write(kind, address, value)
+
+            self.worker.request_uninject()
+            with patch.object(injector, 'write_flag_at_address', fail_first):
+                self.worker._tick()
+            self.assertEqual(injector.values, {4096: '50', 8192: '20'})
+            self.assertEqual(self.worker.snapshot()['state'], 'restore_failed')
+            self.assertEqual(set(self.worker._originals), {'DFIntFirst'})
+            self.assertTrue(injector.is_attached)
+            with self.assertRaises(RuntimeError):
+                self.worker.request_apply()
+            self.worker._tick()
+            self.assertEqual(self.worker.snapshot()['state'], 'restore_failed')
+            self.worker.request_uninject()
+            self.worker._tick()
+            self.assertEqual(injector.values[4096], '10')
+            self.assertFalse(injector.is_attached)
+            self.assertEqual(self.worker.snapshot()['state'], 'uninjected')
+
+        def test_uninject_verifies_restore_write(self):
+            injector = self.apply('{"DFIntFirst":"50"}')
+            self.worker.request_uninject()
+            with patch.object(injector, 'write_flag_at_address', return_value=(True, 'OK')):
+                self.worker._tick()
+            self.assertEqual(self.worker.snapshot()['state'], 'restore_failed')
+            self.assertIn('DFIntFirst', self.worker._originals)
+            self.worker.request_uninject()
+            self.worker._tick()
+            self.assertEqual(injector.values[4096], '10')
+
+        def test_uninject_continues_after_one_unreadable_flag(self):
+            injector = self.apply('{"DFIntFirst":"50","DFIntSecond":"60"}')
+            read = injector.read_flag_at_address
+            self.worker.request_uninject()
+            with patch.object(injector, 'read_flag_at_address', side_effect=lambda kind, address: None if address == 4096 else read(kind, address)):
+                self.worker._tick()
+            self.assertEqual(injector.values, {4096: '50', 8192: '20'})
+            self.assertIn('DFIntFirst', self.worker._originals)
+            self.worker.request_uninject()
+            self.worker._tick()
+            self.assertEqual(injector.values[4096], '10')
+
+        def test_uninject_preserves_other_writers_and_exited_processes(self):
+            injector = self.apply('{"DFIntFirst":"50"}')
+            injector.values[4096] = '77'
+            self.worker.request_uninject()
+            self.worker._tick()
+            self.assertEqual(injector.values[4096], '77')
+            self.worker.request_apply()
+            self.worker._tick()
+            injector = self.worker._manager.injector
+            self.pids.clear()
+            self.worker.request_uninject()
+            self.worker._tick()
+            self.assertEqual(injector.writes, [(4096, '50')])
+            self.assertEqual(self.worker.snapshot()['state'], 'uninjected')
+
     class ApiTests(unittest.TestCase):
 
         def _mock_startup(self, result=None):
@@ -12353,11 +12644,21 @@ def run_tests():
             self.assertTrue(self.app.apply_flags()['ok'])
             self.assertGreater(self.app.controller._pending_apply, 0)
 
+        def test_uninject_bridge_preserves_saved_flags(self):
+            self.app.add_flag('DFIntFirst', '50')
+            rows = copy.deepcopy(self.app.rows)
+            saved = self.app.settings.path.read_bytes()
+            self.assertTrue(solace.UiBridge(self.app).uninject_flags()['ok'])
+            self.assertEqual(self.app.rows, rows)
+            self.assertEqual(self.app.settings.path.read_bytes(), saved)
+            self.assertTrue(self.app.controller._uninjected)
+            self.assertGreater(self.app.controller._pending_uninject, 0)
+
         def test_ui_bridge_has_only_commands(self):
             import inspect
             bridge = solace.UiBridge(self.app)
             names = [name for name in dir(bridge) if not name.startswith('_')]
-            self.assertEqual(len(names), 60)
+            self.assertEqual(len(names), 61)
             self.assertTrue({'get_lua_runtime', 'load_lua_script', 'save_lua_script', 'lua_external_call'} <= set(names))
             self.assertNotIn('unlock_external', names)
             self.assertTrue(all(inspect.ismethod(getattr(bridge, name)) for name in names))

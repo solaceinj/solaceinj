@@ -626,7 +626,7 @@ class ExternalLoadingStateTests(unittest.TestCase):
                 self.assertFalse(reader.is_alive())
                 self.assertNotIn('error', result)
                 self.assertEqual(result['profile'], self.process.profile if offline else changed)
-                self.assertEqual(store.get.call_count, 2 if offline else 1)
+                self.assertEqual(store.get.call_count, 1)
 
     def test_profile_failure_recovers_without_stale_ready(self):
         self.engine.tick(1)

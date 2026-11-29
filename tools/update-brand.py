@@ -44,7 +44,7 @@ def main():
     logos = {}
     for theme in solace.LOGO_COLORS:
         image = solace.theme_image(theme, root)
-        image.thumbnail((96, 96), Image.Resampling.LANCZOS)
+        image.thumbnail((96, 96), Image.Resampling.LANCZOS, reducing_gap=None)
         logos[theme] = solace.image_data_uri(image)
     (root / 'configs' / 'logos.json').write_text(json.dumps(logos, separators=(',', ':')), encoding='utf-8')
     print("Prepared solace.ico, solace-logo.png and embedded logo")
