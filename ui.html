@@ -2563,7 +2563,10 @@ document.addEventListener('click', async event => {
     if (!action) return;
     if (['modal-save', 'modal-close'].includes(element.dataset.action)) return action();
     element.disabled = true;
-    try { await action(); } finally { element.disabled = false; }
+    try { await action(); } finally {
+      element.disabled = false;
+      if (['apply', 'uninject'].includes(element.dataset.action)) updateStatus();
+    }
     return;
   }
   if (element.dataset.filter) {
@@ -2601,6 +2604,7 @@ document.addEventListener('click', async event => {
       if (document.getElementById('flag-search')) document.getElementById('flag-search').value = '';
       renderRows(); renderCatalog();
       const pending = app.rows.find(row => row.needs_type && row.name === element.dataset.catalogAdd);
+      if (pending) switchPage('flags');
       if (pending) [...document.querySelectorAll('[data-type]')].find(select => select.dataset.type === pending.id)?.focus();
     } else element.disabled = false;
     return;

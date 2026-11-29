@@ -163,6 +163,104 @@ function cleaned(result) {
 const tests = [];
 const test = (name, body) => tests.push({ name, body });
 
+test('FFlags browse shows offsets and source defaults with bounded searchable rows', async page => {
+  await page.evaluate(() => {
+    const entries = Array.from({ length: 1000 }, (_, index) => ({
+      name: `Example${index}`, full_name: `DFIntExample${index}`, clean: `Example${index}`,
+      type: 'int', value: String(index), rva: `0x${(4096 + index * 4).toString(16)}`,
+      default_value: index === 0 ? null : index === 1 ? 'false' : index === 2 ? '0' : index === 3 ? '' : String(index),
+    }));
+    entries[4].default_value = '<img src=x onerror="window.catalogInjected=true">';
+    uiTest.calls.catalog = [];
+    window.pywebview.api.get_catalog = async (query = '', page = 0, limit = 60, force = false) => {
+      uiTest.calls.catalog.push({ query, page, force });
+      const matched = entries.filter(entry => entry.full_name.includes(query));
+      return { ok: true, items: matched.slice(page * limit, (page + 1) * limit),
+        count: entries.length, total: matched.length, page, more: (page + 1) * limit < matched.length,
+        revision: app.catalogRevision };
+    };
+    Object.assign(app.catalog, { loaded: false, loading: false, error: '', items: [], query: '' });
+    switchPage('flags');
+    uiTest.flagsHadCatalog = !!document.getElementById('catalog-rows');
+    document.querySelector('[data-page="browse"]').click();
+  });
+  await page.waitForFunction(() => app.catalog.loaded && !app.catalog.loading);
+  let result = await page.evaluate(() => ({
+    page: app.page, flagsHadCatalog: uiTest.flagsHadCatalog,
+    headers: [...document.querySelectorAll('.catalog-table th')].map(node => node.textContent),
+    values: [...document.querySelectorAll('.catalog-value')].slice(0, 5).map(node => node.textContent),
+    offset: document.querySelector('.catalog-offset')?.textContent,
+    injected: !!window.catalogInjected || !!document.querySelector('#catalog-rows img'),
+    rendered: document.querySelectorAll('.catalog-row').length,
+    heights: [...document.querySelectorAll('.catalog-row')].map(node => node.getBoundingClientRect().height),
+  }));
+  assert.equal(result.page, 'browse');
+  assert.equal(result.flagsHadCatalog, false);
+  assert.deepEqual(result.headers, ['Add', 'FFlag', 'Offset', 'Default value']);
+  assert.deepEqual(result.values, ['***', 'false', '0', '', '<img src=x onerror="window.catalogInjected=true">']);
+  assert.equal(result.offset, '0x1000');
+  assert.equal(result.injected, false);
+  assert.ok(result.rendered > 5 && result.rendered < 45);
+  assert.ok(result.heights.every(height => Math.abs(height - 48) < 1));
+  await page.evaluate(async () => {
+    document.getElementById('catalog-scroll').scrollTop = 1800;
+    await fetchCatalog(false, true);
+    renderCatalog();
+  });
+  assert.ok(await page.evaluate(() => app.catalog.page === 1 && app.catalog.items.length === 120));
+  await page.fill('#catalog-search', 'Example999');
+  await page.waitForFunction(() => !app.catalog.loading && app.catalog.items.length === 1 && app.catalog.items[0].name === 'Example999');
+  result = await page.evaluate(() => ({
+    scroll: document.getElementById('catalog-scroll').scrollTop,
+    name: document.querySelector('.catalog-name strong')?.textContent,
+    calls: uiTest.calls.catalog,
+  }));
+  assert.equal(result.scroll, 0);
+  assert.equal(result.name, 'DFIntExample999');
+  assert.equal(result.calls.at(-1).query, 'Example999');
+  await page.click('[data-action="catalog-refresh"]');
+  await page.waitForFunction(() => !app.catalog.loading && uiTest.calls.catalog.at(-1).force);
+  await page.setViewportSize({ width: 600, height: 780 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.fill('#catalog-search', '');
+  await page.waitForFunction(() => !app.catalog.loading && app.catalog.items.length === 60);
+  await page.setViewportSize({ width: 1240, height: 800 });
+});
+
+test('FFlags Un-Inject restores through the bridge and exposes retry states', async page => {
+  await page.evaluate(() => {
+    uiTest.flagStatus = { state: 'active', flags: {}, revision: 20 };
+    const getState = window.pywebview.api.get_state;
+    window.pywebview.api.get_state = async (...args) => ({ ...await getState(...args), status: { ...uiTest.flagStatus } });
+    window.pywebview.api.uninject_flags = async () => {
+      uiTest.calls.uninject = (uiTest.calls.uninject || 0) + 1;
+      uiTest.flagStatus = { state: 'restoring', flags: {}, revision: 21 };
+      return { ok: true, queued: true };
+    };
+    switchPage('flags');
+  });
+  assert.equal(await page.evaluate(() => document.querySelector('[data-action="apply"]').previousElementSibling.dataset.action), 'uninject');
+  await page.click('[data-action="uninject"]');
+  await page.waitForFunction(() => app.status.state === 'restoring');
+  assert.equal(await page.isDisabled('[data-action="apply"]'), true, 'Apply disabled during restore');
+  assert.equal(await page.isDisabled('[data-action="uninject"]'), true, 'Un-Inject disabled during restore');
+  await page.evaluate(async () => {
+    uiTest.flagStatus = { state: 'restore_failed', flags: { DFIntBrowser: 'restore_failed' }, revision: 22 };
+    await poll(true);
+  });
+  assert.equal(await page.isDisabled('[data-action="uninject"]'), false, 'Un-Inject retries failed restores');
+  assert.equal(await page.isDisabled('[data-action="apply"]'), true, 'Apply waits for failed restores');
+  await page.click('[data-action="uninject"]');
+  await page.waitForFunction(() => uiTest.calls.uninject === 2);
+  await page.evaluate(async () => {
+    uiTest.flagStatus = { state: 'uninjected', flags: {}, revision: 23 };
+    await poll(true);
+  });
+  assert.equal(await page.isDisabled('[data-action="apply"]'), false);
+  assert.equal(await page.locator('#flag-rows tr').count(), 1);
+  assert.equal(await page.locator('#side-status').textContent(), 'FFlags removed from memory');
+});
+
 test('Solace branding, standalone Lua VM placement and shared main navigation', async page => {
   const result = await page.evaluate(() => {
     const nav = [...document.querySelectorAll('.navbtn[data-page]')].map(node => node.dataset.page);
@@ -211,7 +309,7 @@ test('main navigation is horizontal with accessible labels expanding right on ho
       label: label?.textContent.trim(), labels: button.querySelectorAll('.nav-label').length,
       icon: !!button.querySelector('svg'), left: rect.left, top: rect.top, width: rect.width, height: rect.height };
   }));
-  assert.equal(navigation.length, 9, JSON.stringify(navigation));
+  assert.equal(navigation.length, 10, JSON.stringify(navigation));
   for (const [index, button] of navigation.entries()) {
     assert(button.name && button.label && button.name === button.label, JSON.stringify(button));
     assert.equal(button.labels, 1, button.page);

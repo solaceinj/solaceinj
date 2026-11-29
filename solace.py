@@ -6064,7 +6064,7 @@ class LockFController:
         if self._stop.is_set():
             raise RuntimeError('Application is closing')
         with self._lock:
-            if self._pending_uninject or self._uninjected and self._originals:
+            if self._pending_uninject or self._uninjected and (self._originals or self._manager):
                 raise RuntimeError('Retry Un-Inject before Apply')
             self._request_serial += 1
             self._pending_apply = self._request_serial
@@ -12296,6 +12296,22 @@ def run_tests():
             self.worker.request_uninject()
             self.worker._tick()
             self.assertEqual(injector.writes, [(4096, '50')])
+            self.assertEqual(self.worker.snapshot()['state'], 'uninjected')
+
+        def test_uninject_blocks_apply_until_workers_stop(self):
+            self.apply('{"FStringFirst":"hello"}')
+            thread = Mock()
+            thread.is_alive.return_value = True
+            self.worker._lock_threads.append(thread)
+            self.worker.request_uninject()
+            self.worker._tick()
+            self.assertEqual(self.worker._originals, {})
+            self.assertEqual(self.worker.snapshot()['state'], 'restore_failed')
+            with self.assertRaises(RuntimeError):
+                self.worker.request_apply()
+            thread.is_alive.return_value = False
+            self.worker.request_uninject()
+            self.worker._tick()
             self.assertEqual(self.worker.snapshot()['state'], 'uninjected')
 
     class ApiTests(unittest.TestCase):
