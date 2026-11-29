@@ -28,7 +28,6 @@ Use the configured project repository's private vulnerability reporting feature:
 
 ## Security Links
 
-- **Security Policy & Advisories:** [https://github.com/solaceinj/solaceinj/security](https://github.com/solaceinj/solaceinj/security)
 - **Private Vulnerability Reporting:** [https://github.com/solaceinj/solaceinj/security/advisories/new](https://github.com/solaceinj/solaceinj/security/advisories/new)
 - **Latest Release:** [https://github.com/solaceinj/solaceinj/releases/latest](https://github.com/solaceinj/solaceinj/releases/latest)
 

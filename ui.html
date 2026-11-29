@@ -1,0 +1,2803 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="solace.ico">
+    <title>Solace v1.0</title>
+  <style>
+    :root {
+      --bg: #070707;
+      --panel: #0c0c0d;
+      --raised: #18181b;
+      --field: #0a0a0b;
+      --line: #202023;
+      --text: #ededf0;
+      --muted: #b1afb9;
+      --dim: #85828f;
+      --accent: #99c1f1;
+      --accent-light: #d0e3fa;
+      --red: #d78d9c;
+      --amber: #cbb181;
+      --good: #a1bba4;
+      --mono: Consolas, "Cascadia Code", monospace;
+      --radius-sm: 7px;
+      --radius: 10px;
+      --radius-lg: 14px;
+    }
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; border-radius: 8px; }
+    body {
+      color: var(--text);
+      background: var(--bg);
+      font: 12px/1.45 "Segoe UI", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    body:not(.starting) { border: 1px solid #38383d; }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; border: 0; }
+    button:disabled { cursor: default; opacity: .45; }
+    button, input, select, textarea { outline: none; }
+    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent) !important; }
+    input::placeholder, textarea::placeholder { color: var(--dim); }
+    svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+    svg.discord-icon { fill: currentColor; stroke: none; }
+    svg.console-icon { fill: currentColor; stroke: none; }
+    svg.console-icon .console-mark { fill: none; stroke: var(--bg); stroke-width: 1.9; }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: 20px; font-weight: 600; letter-spacing: -.3px; }
+    h2 { font-size: 12px; font-weight: 600; }
+    h3 { font-size: 12px; font-weight: 600; }
+    .muted { color: var(--muted); }
+    .mono { font-family: var(--mono); }
+    .hidden, [hidden] { display: none !important; }
+    #snow { position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: .7; }
+    #desktop { position: relative; z-index: 2; height: 100%; }
+    body.starting { background: #111111; color: #f5f5f5; border-radius: 12px; }
+    body.starting .titlebar, body.starting .update-panel { display: none; }
+    .titlebar { height: 48px; padding: 0 12px 0 22px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 16px; align-items: center; border-bottom: 1px solid var(--line); background: var(--bg); user-select: none; }
+    .titlebrand { display: flex; align-items: center; gap: 13px; min-width: 0; width: fit-content; font-size: 14px; font-weight: 600; }
+    .titlelogo { width: 23px; height: 23px; object-fit: contain; }
+    .version { color: var(--dim); font-size: 10px; margin-left: 3px; }
+    .window-actions { display: flex; justify-content: flex-end; align-items: center; gap: 4px; min-width: 0; }
+    .update-chip { display: inline-flex; align-items: center; gap: 7px; max-width: 230px; padding: 5px 10px; margin-right: 8px; border: 1px solid var(--line); border-radius: 20px; background: var(--raised); color: var(--accent-light); font-size: 10px; }
+    .update-chip:hover { border-color: var(--accent); }
+    .update-chip svg { width: 13px; height: 13px; }
+    .update-chip span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .iconbutton { width: 29px; height: 29px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; background: transparent; border-radius: 3px; color: var(--muted); }
+    .iconbutton:hover { color: var(--text); background: var(--raised); }
+    .iconbutton.active { color: var(--accent); background: var(--raised); }
+    .iconbutton.danger:hover { color: var(--red); background: #f5a3bc12; }
+    .iconbutton svg { width: 14px; height: 14px; }
+    .shell { display: flex; height: calc(100% - 48px); }
+    .nav { display: flex; align-items: center; justify-content: safe center; gap: 7px; min-width: 0; padding: 4px; overflow-x: auto; scrollbar-width: none; }
+    .nav::-webkit-scrollbar { display: none; }
+    .navbtn { position: relative; isolation: isolate; min-width: 36px; height: 34px; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; padding: 0 8px; border: 1px solid transparent; border-radius: 7px; color: var(--dim); background: transparent; font-size: 11px; }
+    .navbtn:hover, .navbtn:focus-visible { z-index: 5; color: var(--text); background: var(--raised); }
+    .navbtn.active { color: var(--text); background: var(--raised); }
+    .navbtn svg { position: relative; z-index: 2; width: 18px; height: 18px; }
+    .nav-label { display: block; max-width: 0; margin-left: 0; overflow: hidden; opacity: 0; white-space: nowrap; color: var(--text); transform: translateX(-6px); transition: max-width 210ms cubic-bezier(.2,.8,.2,1), margin-left 210ms cubic-bezier(.2,.8,.2,1), transform 210ms cubic-bezier(.2,.8,.2,1), opacity 130ms ease; pointer-events: none; }
+    .navbtn:hover .nav-label, .navbtn:focus-visible .nav-label { max-width: 155px; margin-left: 8px; opacity: 1; transform: translateX(0); }
+    .navcount { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .connection { display: flex; align-items: center; gap: 7px; margin-left: 3px; color: var(--muted); font-size: 10px; }
+    #side-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .dot { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--dim); flex-shrink: 0; }
+    .dot.good { background: var(--good); }
+    .dot.warn { background: var(--amber); }
+    .dot.bad { background: var(--red); }
+    .workspace { min-width: 0; flex: 1; display: flex; flex-direction: column; }
+    .content { min-height: 0; flex: 1; overflow: auto; padding: 24px 22px; scrollbar-gutter: stable; }
+    .page { max-width: 1440px; margin: 0 auto; animation: enter .12s ease; }
+    .pagehead { display: flex; align-items: center; justify-content: space-between; gap: 15px; min-height: 33px; margin-bottom: 17px; }
+    .pagetitle { display: flex; align-items: center; gap: 10px; }
+    .count { padding: 1px 3px; font: 10px var(--mono); color: var(--dim); }
+    .actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .btn { min-height: 30px; padding: 5px 10px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--line); border-radius: 3px; background: var(--raised); font-size: 11px; font-weight: 400; white-space: nowrap; }
+    .btn:hover { background: var(--raised); border-color: var(--dim); }
+    .btn svg { width: 13px; height: 13px; }
+    .btn.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+    .btn.primary:hover { background: var(--accent-light); border-color: var(--accent-light); }
+    .btn.ghost { background: transparent; color: var(--muted); }
+    .btn.danger { background: #f5a3bc0a; color: var(--red); border-color: #f5a3bc25; }
+    .btn.small { min-height: 25px; padding: 3px 7px; font-size: 10px; }
+    .manager-grid { display: grid; grid-template-columns: minmax(0, 1fr) 285px; align-items: start; gap: 16px; }
+    .manager-main { min-width: 0; }
+    .quickbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 9px; padding: 10px 12px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 3px; background: var(--panel); }
+    .quickbar label { color: var(--muted); font-size: 10px; display: flex; align-items: center; gap: 9px; }
+    .quickbar .btn { min-height: 27px; font-size: 10px; padding: 4px 7px; }
+    .select { background: var(--field); border: 1px solid var(--line); border-radius: 3px; padding: 5px 6px; min-height: 27px; font-size: 11px; }
+    .tablepanel, .catalog, .card { border: 1px solid var(--line); border-radius: 4px; background: var(--panel); overflow: hidden; }
+    .tabletoolbar { display: flex; align-items: center; justify-content: space-between; gap: 9px; padding: 13px 14px; border-bottom: 1px solid var(--line); }
+    .tabletitle { display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 550; }
+    .search { display: flex; align-items: center; gap: 7px; padding: 6px 8px; min-width: 0; background: var(--field); border: 1px solid var(--line); border-radius: 3px; color: var(--dim); }
+    .search svg { width: 12px; height: 12px; }
+    .search input { width: 100%; min-width: 0; background: transparent; border: 0; font-size: 11px; }
+    .tabletoolbar .search { width: 180px; }
+    .tablefilters { display: flex; align-items: center; gap: 4px; padding: 8px 11px; border-bottom: 1px solid var(--line); }
+    .filter { background: transparent; color: var(--muted); font-size: 10px; padding: 4px 7px; border-radius: 3px; }
+    .filter.active { background: var(--raised); color: var(--text); }
+    .tablewrap { overflow: auto; max-height: calc(100vh - 350px); min-height: 280px; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; text-align: left; }
+    th { font-size: 10px; font-weight: 400; color: var(--muted); padding: 9px; position: sticky; top: 0; z-index: 1; background: var(--panel); border-bottom: 1px solid var(--line); }
+    td { padding: 9px; font-size: 11px; vertical-align: middle; border-top: 1px solid #ffffff06; }
+    tr:hover td { background: #ffffff03; }
+    th:first-child, td:first-child { width: 37px; padding-left: 12px; }
+    th:nth-child(3) { width: 74px; }
+    th:nth-child(4) { width: 95px; }
+    th:nth-child(5) { width: 28px; }
+    th:last-child { width: 30px; }
+    td:last-child { padding: 3px 2px; }
+    .flagname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 10px var(--mono); }
+    .flagprefix { color: var(--dim); }
+    .flagsuffix { color: var(--text); }
+    .typeinput { width: 100%; padding: 4px 1px; border: 0; background: transparent; color: var(--muted); font: 10px var(--mono); }
+    .typeinput.needs-type { color: var(--amber); }
+    .valueinput { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 3px; background: var(--field); font: 11px var(--mono); padding: 5px 6px; }
+    .valueinput:disabled { opacity: .4; }
+    .valueinput.dirty { border-color: var(--amber); }
+    .rowstatus { display: flex; align-items: center; justify-content: center; }
+    .toggle { position: relative; padding: 0; width: 25px; height: 15px; border: 1px solid var(--dim); border-radius: 15px; background: var(--field); flex-shrink: 0; vertical-align: middle; }
+    .toggle:after { position: absolute; content: ""; top: 2px; left: 2px; width: 9px; height: 9px; background: var(--dim); border-radius: 50%; transition: transform .12s, background .12s; }
+    .toggle[aria-checked=true] { border-color: var(--accent); background: var(--raised); }
+    .toggle[aria-checked=true]:after { transform: translateX(10px); background: var(--accent-light); }
+    .toggle.large { width: 30px; height: 18px; }
+    .toggle.large:after { width: 10px; height: 10px; top: 3px; left: 3px; }
+    .toggle.large[aria-checked=true]:after { transform: translateX(12px); }
+    .tablefooter { display: flex; align-items: center; justify-content: space-between; padding: 9px 13px; border-top: 1px solid var(--line); font-size: 9px; color: var(--dim); }
+    .tablefooter span:last-child { display: flex; align-items: center; gap: 4px; }
+    .tablefooter svg { width: 11px; height: 11px; }
+    .empty { padding: 42px 15px; text-align: center; color: var(--muted); }
+    .emptyicon { width: 28px; height: 28px; display: grid; place-items: center; margin: 0 auto 9px; color: var(--dim); }
+    .empty h3 { font-size: 11px; margin-bottom: 15px; }
+    .empty .actions { justify-content: center; }
+    .loadmore { display: block; margin: 13px auto; }
+    .catalog { position: sticky; top: 0; }
+    .catalog-head { display: flex; align-items: center; justify-content: space-between; padding: 13px 14px 7px; }
+    .catalog-head h2 { font-size: 11px; }
+    .catalog-tools { padding: 0 14px 12px; }
+    .catalog-caption { display: flex; align-items: center; justify-content: space-between; margin: 9px 0 0; font-size: 9px; color: var(--dim); }
+    .sourcebutton { border: 0; background: transparent; color: var(--accent); font-size: 10px; padding: 0; }
+    .catalog-scroll { height: calc(100vh - 272px); min-height: 310px; max-height: 760px; overflow: auto; border-top: 1px solid var(--line); }
+    .catalog-row { display: flex; align-items: center; gap: 9px; height: 48px; padding: 9px 11px; border-bottom: 1px solid #a47bd30d; }
+    .catalog-row:hover { background: #bc8af308; }
+    .catalog-add { width: 26px; height: 25px; display: grid; place-items: center; flex-shrink: 0; border: 1px solid var(--line); border-radius: 3px; background: transparent; color: var(--accent); font: 13px var(--mono); }
+    .catalog-add:hover { background: var(--raised); border-color: var(--dim); }
+    .catalog-add:disabled { color: var(--muted); opacity: .6; }
+    .catalog-add svg { width: 12px; height: 12px; }
+    .catalog-name { min-width: 0; flex: 1; }
+    .catalog-name strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 10px var(--mono); color: var(--text); }
+    .catalog-name small { display: block; color: var(--dim); font-size: 9px; margin-top: 3px; }
+    .presetgrid { display: grid; grid-template-columns: minmax(0, 1fr); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+    .presetcard { display: grid; grid-template-columns: minmax(0, 1fr) minmax(165px, 230px) 100px; align-items: center; gap: 20px; padding: 15px 17px; border-bottom: 1px solid var(--line); background: var(--panel); min-width: 0; }
+    .presetcard:last-child { border-bottom: 0; }
+    .presetcard.selected { box-shadow: inset 2px 0 var(--accent); }
+    .preset-summary { min-width: 0; }
+    .presethead { display: flex; align-items: center; gap: 10px; margin-bottom: 3px; }
+    .pill { color: var(--dim); font-size: 10px; white-space: nowrap; }
+    .pill.selected { color: var(--good); }
+    .presetcount { color: var(--dim); font-size: 10px; margin: 4px 0 9px; }
+    .presetcontrols { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+    .controlrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 11px; }
+    .controlrow span { min-width: 0; overflow-wrap: anywhere; }
+    .controlrow .select { min-width: 70px; max-width: 130px; }
+    .controlrow input { max-width: 85px; }
+    .preset-actions { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+    .preset-actions .btn { width: 100%; }
+    .community-card .preset-summary { grid-column: 1 / 3; }
+    .preset-preview { display: flex; flex-direction: column; gap: 3px; min-height: 16px; }
+    .preset-preview small { color: var(--dim); font-size: 9px; }
+    .preset-fflag { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font: 10px var(--mono); padding: 2px 0; }
+    .glow-orange { --warning: #ffb265; --warning-bg: #ff9f3519; }
+    .glow-red { --warning: #ff758e; --warning-bg: #ff476519; }
+    tr.glow-orange td, tr.glow-red td { background: var(--warning-bg); }
+    tr.glow-orange td:first-child, tr.glow-red td:first-child { box-shadow: inset 2px 0 var(--warning); }
+    .glow-orange .flagname, .glow-red .flagname, .preset-fflag.glow-orange, .preset-fflag.glow-red { color: var(--warning); }
+    .glow-orange .flagprefix, .glow-orange .flagsuffix, .glow-red .flagprefix, .glow-red .flagsuffix { color: inherit; }
+    .preset-fflag.glow-orange, .preset-fflag.glow-red { background: var(--warning-bg); border-left: 2px solid var(--warning); padding-left: 5px; }
+    .draft-toolbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+    .draft-add, .draft-row { display: grid; grid-template-columns: minmax(0, 1fr) 115px 55px; gap: 7px; align-items: center; }
+    .draft-add { margin-bottom: 12px; }
+    .draft-row { padding: 7px; border-bottom: 1px solid var(--line); }
+    .draft-row .input { font-size: 10px; padding: 7px; }
+    .draft-row .iconbutton { justify-self: center; }
+    .draft-row.glow-orange, .draft-row.glow-red { background: var(--warning-bg); border-left: 2px solid var(--warning); }
+    .draft-row.glow-orange .input:first-child, .draft-row.glow-red .input:first-child { color: var(--warning); box-shadow: 0 0 9px var(--warning-bg); }
+    .draft-list { max-height: 265px; overflow: auto; border: 1px solid var(--line); border-radius: 3px; min-height: 100px; }
+    .draft-count { margin-top: 8px; font-size: 9px; color: var(--dim); }
+    .preset-modal .modalbody { max-height: calc(100vh - 170px); overflow: auto; }
+    .settingsgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+    .settingsgrid > section:nth-child(-n+3) { min-height: 308px; }
+    .settings-column { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    .external-tabs { display: flex; gap: 5px; flex-wrap: wrap; padding: 6px; margin-bottom: 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+    .external-tabs .filter { padding: 9px 15px; font-size: 11px; }
+    .lua-workspace { display: grid; gap: 16px; }
+    .lua-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .lua-editor { display: block; width: 100%; min-height: 280px; padding: 16px; resize: vertical; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--field); font: 12px/1.65 var(--mono); tab-size: 4; white-space: pre; }
+    .lua-output { min-height: 100px; max-height: 240px; padding: 12px 14px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--field); font: 11px/1.65 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .lua-output [data-kind="error"] { color: var(--red); }
+    .lua-output [data-kind="warn"] { color: var(--amber); }
+    .lua-status[data-state="running"], .lua-status[data-state="queued"] { color: var(--accent-light); }
+    .lua-status[data-state="error"] { color: var(--red); }
+    .external-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; align-items: start; }
+    .external-number { display: flex; align-items: center; gap: 10px; max-width: 56%; }
+    .external-number input[type=range] { width: 110px; min-width: 45px; accent-color: var(--accent); }
+    .external-number input[type=number] { width: 76px; }
+    .external-controls .select { max-width: 56%; }
+    .external-tree { max-height: 340px; overflow: auto; }
+    .external-object { display: flex; align-items: center; gap: 6px; min-height: 32px; white-space: nowrap; }
+    .external-object.selected { background: var(--raised); border-radius: var(--radius-sm); }
+    .external-object .btn { flex-shrink: 0; }
+    .external-object img { width: 18px; height: 18px; }
+    .external-object small { color: var(--muted); font-size: 10px; }
+    .external-player { width: 100%; text-align: left; background: transparent; color: var(--text); }
+    .external-player[aria-selected=true] { color: var(--accent); }
+    #external-live-status { color: var(--muted); font-size: 11px; }
+    .cardhead { display: flex; align-items: center; gap: 8px; padding: 15px 18px; border-bottom: 1px solid var(--line); color: var(--muted); }
+    .cardhead svg { width: 15px; height: 15px; }
+    .cardhead h2 { color: var(--text); font-size: 11px; }
+    .cardbody { padding: 19px; }
+    .settingrow { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 19px; font-size: 11px; }
+    .settingrow:last-child { margin-bottom: 0; }
+    .hr { height: 1px; margin: 18px 0; background: var(--line); }
+    .update-label { color: var(--dim); font-size: 10px; margin: 15px 0 0; overflow-wrap: anywhere; }
+    .credits-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; max-width: 850px; }
+    .credit { display: flex; align-items: center; gap: 13px; padding: 18px 0; border-bottom: 1px solid var(--line); }
+    .credit:last-child { border: 0; }
+    .credit strong { display: block; font-size: 11px; }
+    .credit small { display: block; color: var(--muted); font-size: 10px; margin-top: 4px; }
+    .about { display: flex; flex-direction: column; align-items: flex-start; padding: 23px; text-align: left; }
+    .about img { width: 38px; height: 38px; margin-bottom: 12px; object-fit: contain; }
+    .about h2 { font-size: 19px; letter-spacing: -.3px; }
+    .about .version { margin: 4px 0 19px; }
+    .logview { min-height: 330px; max-height: calc(100vh - 235px); overflow: auto; background: var(--field); padding: 14px 16px; font: 11px/1.85 var(--mono); }
+    .logline { display: flex; gap: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .logtime { color: var(--dim); flex-shrink: 0; user-select: none; }
+    .logtext { color: var(--muted); }
+    .logtext.good { color: var(--accent-light); }
+    .logtext.bad { color: var(--red); }
+    .modalback { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 30px; background: #0009; }
+    .modal { width: 420px; max-width: 100%; border: 1px solid var(--dim); border-radius: 5px; background: var(--panel); box-shadow: 0 8px 30px #0006; }
+    .modal.wide { width: 640px; }
+    .modalhead { display: flex; align-items: center; justify-content: space-between; padding: 13px 18px; border-bottom: 1px solid var(--line); }
+    .modalhead h2 { font-size: 12px; }
+    .modalbody { padding: 19px; }
+    .modalfoot { display: flex; justify-content: flex-end; gap: 7px; padding: 12px 18px; border-top: 1px solid var(--line); }
+    .external-ack-notice { margin: 0; color: var(--text); font-size: 12px; line-height: 1.8; }
+    .external-ack-timer { margin-top: 20px; padding: 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); }
+    .external-ack-timer progress { display: block; width: 100%; height: 5px; accent-color: var(--accent); margin-bottom: 10px; }
+    .external-ack-timer p { margin: 0; color: var(--muted); font-size: 10px; }
+    .formfield { margin-bottom: 15px; }
+    .formfield label { display: block; margin-bottom: 6px; color: var(--muted); font-size: 10px; }
+    .input { width: 100%; padding: 8px 9px; border: 1px solid var(--line); border-radius: 3px; background: var(--field); font-size: 11px; }
+    .raweditor { display: block; width: 100%; height: 320px; max-height: 50vh; padding: 12px; resize: vertical; border: 1px solid var(--line); border-radius: 3px; background: var(--field); color: var(--text); font: 11px/1.7 var(--mono); }
+    .formerror { min-height: 17px; margin-top: 8px; color: var(--red); font-size: 10px; }
+    .toasts { position: fixed; right: 22px; bottom: 42px; z-index: 30; display: flex; flex-direction: column; gap: 7px; pointer-events: none; }
+    .toast { max-width: 330px; padding: 9px 12px; border: 1px solid var(--dim); border-radius: 3px; background: var(--raised); color: var(--text); font-size: 11px; animation: enter .12s ease; }
+    .toast.error { color: var(--red); border-color: var(--red); }
+    .iconbutton, .navbtn, .btn, .select, .search, .filter, .valueinput, .catalog-add, .input, .raweditor, .toast { border-radius: var(--radius-sm); }
+    .quickbar, .tablepanel, .catalog, .card, .presetgrid, .draft-list { border-radius: var(--radius); }
+    .modal { border-radius: var(--radius-lg); }
+    .drop-overlay { position: fixed; inset: 48px; z-index: 50; display: none; place-items: center; border: 2px dashed var(--accent); border-radius: var(--radius-lg); background: #16151ae8; color: var(--accent-light); font-size: 16px; font-weight: 600; pointer-events: none; box-shadow: 0 12px 50px #0009; }
+    .drop-overlay.active { display: grid; }
+    .global-wrap { display: flex; flex-direction: column; gap: 12px; }
+    .global-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--dim); font-size: 10px; overflow-wrap: anywhere; }
+    .global-table th:first-child, .global-table td:first-child { width: 170px; padding-left: 13px; }
+    .global-table th:nth-child(2), .global-table td:nth-child(2) { width: 230px; }
+    .global-table th:nth-child(3), .global-table td:nth-child(3) { width: 75px; }
+    .global-table th:nth-child(4), .global-table td:nth-child(4) { width: auto; }
+    .global-table th:last-child, .global-table td:last-child { width: 42px; }
+    .global-table .tablewrap { max-height: calc(100vh - 245px); }
+    .global-cell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 2px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    @keyframes enter { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    body.no-motion *, body.no-motion *:before, body.no-motion *:after { animation: none !important; transition: none !important; }
+    .startup-screen { height: 100%; display: grid; place-items: center; padding: 20px 32px; user-select: none; position: relative; overflow: hidden; background: radial-gradient(ellipse at 50% -18%, color-mix(in srgb, var(--accent) 24%, transparent), transparent 66%), linear-gradient(160deg, color-mix(in srgb, var(--bg) 90%, #202020), #101010); }
+    body[data-wallpaper="true"] .startup-screen { background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 72%, transparent), color-mix(in srgb, var(--bg) 88%, transparent)), var(--wallpaper-image, none); background-size: cover, cover; background-position: center, center; }
+    .startup-screen::before { content: ""; position: absolute; top: 0; left: 14%; right: 14%; height: 1px; background: linear-gradient(90deg, transparent, var(--accent), transparent); opacity: .75; box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 60%, transparent); }
+    .startup-screen::after { content: ""; position: absolute; width: 320px; height: 320px; border-radius: 50%; background: var(--accent); filter: blur(110px); opacity: .12; pointer-events: none; }
+    .startup-panel { position: relative; width: 100%; max-width: 340px; padding: 26px 22px 22px; text-align: center; border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent); border-radius: 16px; background: color-mix(in srgb, var(--bg) 72%, transparent); box-shadow: 0 22px 70px #0008, inset 0 1px #ffffff08; backdrop-filter: blur(8px); }
+    .startup-brand { margin-bottom: 14px; display: flex; align-items: center; justify-content: center; gap: 13px; }
+    .startup-logo { width: 48px; height: 48px; object-fit: contain; filter: drop-shadow(0 4px 18px color-mix(in srgb, var(--accent) 45%, transparent)); }
+    .startup-brand h1 { font-size: 28px; font-weight: 600; letter-spacing: -.7px; }
+    .startup-brand .version { display: block; margin-top: 1px; padding: 0; background: transparent; color: var(--muted); font-size: 10px; text-align: left; letter-spacing: 1px; }
+    .startup-message { color: var(--text); font-size: 11px; min-height: 17px; margin-bottom: 15px; letter-spacing: .2px; }
+    .startup-progress { height: 5px; overflow: hidden; border-radius: 5px; background: color-mix(in srgb, var(--accent) 14%, #242428); }
+    .startup-progress::after { content: ""; display: block; width: var(--startup-fill, 22%); height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), var(--accent-light)); box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 55%, transparent); transition: width .35s ease; }
+    .startup-progress[data-indeterminate="true"]::after { width: 28%; animation: startup-slide 1.05s ease-in-out infinite alternate; }
+    @keyframes startup-slide { from { transform: translateX(0); } to { transform: translateX(257%); } }
+    .startup-detail { margin-top: 12px; font-size: 10px; color: var(--muted); overflow-wrap: anywhere; }
+    .startup-countdown { margin-bottom: 8px; color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+    .startup-actions { justify-content: center; gap: 8px; }
+    .startup-actions .btn { min-height: 32px; border-radius: 7px; border-color: #e9e9ec; background: #f4f4f5; color: #121214; font-size: 11px; font-weight: 600; }
+    .startup-actions .btn:hover { background: #dedee2; }
+    #startup-continue { min-width: 124px; }
+    .update-panel { position: fixed; right: 22px; bottom: 22px; z-index: 12; width: 410px; max-width: calc(100vw - 44px); max-height: calc(100vh - 90px); overflow: auto; border: 1px solid var(--line); border-radius: 18px; background: linear-gradient(140deg, var(--raised), var(--panel) 60%); box-shadow: 0 18px 60px #0008, 0 0 0 1px #ffffff04; animation: enter .18s ease; }
+    .update-panel:before { content: ""; display: block; height: 3px; margin: 0 22px; background: linear-gradient(90deg, transparent, var(--accent), transparent); }
+    .update-panel-head { display: flex; align-items: center; gap: 12px; padding: 20px 21px 14px; }
+    .update-emblem { display: grid; place-items: center; width: 43px; height: 43px; flex-shrink: 0; border: 1px solid var(--line); border-radius: 13px; background: var(--panel); color: var(--accent-light); }
+    .update-emblem svg { width: 22px; height: 22px; }
+    .update-heading { min-width: 0; flex: 1; }
+    .update-eyebrow { margin-bottom: 4px; color: var(--dim); font-size: 9px; letter-spacing: 1.5px; font-weight: 600; }
+    .update-heading h2 { font-size: 16px; font-weight: 600; letter-spacing: -.2px; }
+    .update-panel-head .iconbutton { align-self: flex-start; }
+    .update-panel-body { padding: 0 22px 21px; }
+    .update-versions { display: flex; align-items: center; gap: 10px; margin: 3px 0 15px; color: var(--dim); font: 11px var(--mono); }
+    .update-versions strong { padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--accent-light); background: var(--panel); font-weight: 500; }
+    .update-versions svg { width: 14px; height: 14px; }
+    .update-mode { margin-left: auto; font: 9px "Segoe UI", system-ui, sans-serif; color: var(--muted); }
+    .update-description { min-height: 36px; color: var(--muted); font-size: 11px; line-height: 1.6; }
+    .update-meter { margin-top: 17px; }
+    .update-progress { display: block; width: 100%; height: 6px; border: 0; border-radius: 6px; overflow: hidden; background: var(--line); accent-color: var(--accent); }
+    .update-progress::-webkit-progress-bar { background: var(--line); border-radius: 6px; }
+    .update-progress::-webkit-progress-value { background: linear-gradient(90deg, var(--accent), var(--accent-light)); border-radius: 6px; transition: width .15s linear; }
+    .update-progress:indeterminate::-webkit-progress-bar { background: linear-gradient(90deg, var(--line) 25%, var(--accent) 50%, var(--line) 75%); background-size: 200% 100%; animation: update-wait 1.6s linear infinite; }
+    .update-progress-label { display: flex; justify-content: space-between; gap: 10px; margin-top: 8px; color: var(--dim); font-size: 9px; }
+    .update-progress-label span:first-child { color: var(--accent-light); font-family: var(--mono); }
+    .update-track { display: flex; justify-content: space-between; list-style: none; padding: 13px 0 15px; margin: 0; border-bottom: 1px solid var(--line); }
+    .update-track li { display: flex; align-items: center; gap: 6px; color: var(--dim); font-size: 10px; }
+    .update-track li[data-status="active"] { color: var(--accent-light); }
+    .update-track li[data-status="active"] .dot { background: var(--accent); box-shadow: 0 0 0 3px var(--raised); }
+    .update-track li[data-status="done"] { color: var(--good); }
+    .update-track li[data-status="done"] .dot { background: var(--good); }
+    .update-error { padding: 10px 12px; margin-top: 14px; border: 1px solid var(--line); border-radius: 8px; color: var(--red); font-size: 11px; overflow-wrap: anywhere; }
+    .update-panel-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 17px; }
+    .update-panel-foot .actions { justify-content: flex-end; }
+    .update-panel[data-state="error"] .update-emblem, .update-panel[data-state="missing_asset"] .update-emblem { color: var(--red); }
+    @keyframes update-wait { to { background-position: -200% 0; } }
+    body[data-theme="dark"], body[data-theme="solace"] { --bg:#070707; --panel:#0c0c0c; --raised:#191919; --field:#090909; --accent:#99c1f1; --accent-light:#d0e3fa; --muted:#b0b0b6; --dim:#8e8e98; --line:#232323; --text:#e7e7eb; }
+    body[data-theme="midnight"] { --bg:#08090c; --panel:#0c0f14; --raised:#191f29; --field:#090c10; --accent:#a3b3cb; --accent-light:#d1dce9; --muted:#a0a9b8; --dim:#8996a8; --line:#232b36; --text:#e4e9f0; }
+    body[data-theme="ocean"] { --bg:#070b0d; --panel:#0b1115; --raised:#16252d; --field:#080e12; --accent:#8ab7c7; --accent-light:#c1dce5; --muted:#9eafb7; --dim:#88a1ae; --line:#22343e; --text:#e0ebef; }
+    body[data-theme="forest"] { --bg:#080c09; --panel:#0c140f; --raised:#1a281e; --field:#090f0b; --accent:#a0bea6; --accent-light:#d0e1d3; --muted:#a0b0a5; --dim:#8ca492; --line:#27392d; --text:#e1eae3; }
+    body[data-theme="rose"] { --bg:#0d080b; --panel:#150d12; --raised:#2b1c25; --field:#100a0e; --accent:#c5a0b2; --accent-light:#e5cbd7; --muted:#b6a1ab; --dim:#ac919f; --line:#382631; --text:#efe2e8; }
+    body[data-theme="amber"] { --bg:#0d0b07; --panel:#15120c; --raised:#292318; --field:#100d09; --accent:#c6b08b; --accent-light:#e7d8bc; --muted:#b3a897; --dim:#a99a82; --line:#352d20; --text:#ede7dc; }
+    body[data-wallpaper="true"] .titlebar { background: color-mix(in srgb, var(--bg) 88%, transparent); }
+    body[data-wallpaper="true"] .card, body[data-wallpaper="true"] .tablepanel, body[data-wallpaper="true"] .catalog, body[data-wallpaper="true"] .quickbar { background: color-mix(in srgb, var(--panel) 86%, transparent); }
+    #wallpaper { position: fixed; inset: 0; z-index: 0; background-size: cover; background-position: center; pointer-events: none; }
+    #wallpaper::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 14%, transparent), color-mix(in srgb, var(--bg) 30%, transparent)); }
+    .customize-card { grid-column: 1 / -1; }
+    .customize-card > summary { cursor: pointer; list-style: none; user-select: none; border-bottom: 0; }
+    .customize-card > summary::-webkit-details-marker { display: none; }
+    .customize-card > summary::after { content: "+"; margin-left: auto; font-size: 15px; }
+    .customize-card[open] > summary { border-bottom: 1px solid var(--line); }
+    .customize-card[open] > summary::after { content: "−"; }
+    .customize-card > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+    .customize-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 26px; }
+    .customize-grid .settingrow { margin-bottom: 14px; }
+    .customize-colors { padding-left: 25px; border-left: 1px solid var(--line); }
+    .wallpaper-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 9px; margin: 10px 0; }
+    .wallpaper-item { position: relative; padding: 4px; border: 1px solid var(--line); border-radius: 5px; background: var(--field); text-align: left; color: var(--muted); font-size: 10px; }
+    .wallpaper-item img { display: block; width: 100%; height: 58px; object-fit: cover; border-radius: 3px; }
+    .wallpaper-item span { display: block; padding: 5px 2px 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .wallpaper-item.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+    .wallpaper-item b { position: absolute; top: 7px; right: 7px; width: 17px; height: 17px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: var(--bg); font-size: 10px; }
+    .colorrow { display: flex; align-items: center; gap: 9px; }
+    .colorrow input[type="color"] { width: 38px; height: 27px; padding: 1px; border: 1px solid var(--line); border-radius: 3px; background: var(--field); cursor: pointer; }
+    .colorrow .input { width: 80px; padding: 5px 7px; font: 11px var(--mono); }
+    .opacityrow { display: flex; align-items: center; gap: 9px; }
+    .opacityrow input[type="range"] { flex: 1; min-width: 0; accent-color: var(--accent); }
+    .opacityrow output { min-width: 36px; text-align: right; font: 10px var(--mono); color: var(--muted); }
+    @media (max-width: 1050px) {
+      .customize-grid { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+      .customize-colors { padding: 19px 0 0; border-left: 0; border-top: 1px solid var(--line); }
+    }
+    @media (max-width: 960px) {
+      .titlebar { grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; padding-left: 14px; }
+      .titlebrand { gap: 8px; font-size: 12px; }
+      .titlebrand .version, .connection { display: none; }
+      .nav { gap: 2px; padding: 4px; }
+      .navbtn { min-width: 30px; padding: 0 5px; }
+      .update-chip { width: 29px; height: 29px; padding: 0; justify-content: center; margin-right: 0; }
+      .update-chip span:last-child { display: none; }
+      .settingsgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .manager-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (max-width: 650px) {
+      .titlebar { height: 90px; grid-template-columns: 1fr auto; grid-template-rows: 42px 40px; padding: 0 10px; gap: 0; }
+      .nav { grid-row: 2; grid-column: 1 / -1; gap: 0; }
+      .window-actions { grid-column: 2; grid-row: 1; }
+      .navbtn { min-width: 28px; padding: 0 4px; }
+      .shell { height: calc(100% - 90px); }
+      .settingsgrid { grid-template-columns: minmax(0, 1fr); }
+      .content { padding: 18px 14px; }
+      .pagehead { align-items: flex-start; flex-wrap: wrap; }
+      .tabletoolbar { flex-wrap: wrap; }
+      .tabletoolbar .search { width: 100%; }
+      .lua-workspace { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+    }
+    @media (max-width: 1120px) {
+      .content { padding: 22px 18px; }
+      .manager-grid { gap: 12px; }
+      .tabletoolbar .search { width: 145px; }
+      th:nth-child(3) { width: 62px; }
+      th:nth-child(4) { width: 78px; }
+      .presetcard { grid-template-columns: minmax(0, 1fr) 175px 95px; gap: 13px; padding: 13px; }
+      .quickbar { padding: 10px; }
+    }
+  </style>
+</head>
+<body class="starting">
+  <div id="wallpaper" aria-hidden="true"></div>
+  <canvas id="snow" aria-hidden="true"></canvas>
+  <div id="desktop" aria-busy="true">
+    <div class="titlebar">
+      <div class="titlebrand pywebview-drag-region"><img class="titlelogo" src="solace.ico" alt="">Solace<span class="version">v1.0</span><div class="connection" role="status"><span class="dot" id="side-dot"></span><span id="side-status">Waiting for Roblox</span></div></div>
+      <nav class="nav" aria-label="Main navigation">
+        <button class="navbtn" data-page="external" aria-label="External"><span data-icon="sliders" aria-hidden="true"></span><span class="nav-label" aria-hidden="true">External</span></button>
+        <button class="navbtn active" data-page="flags" aria-label="FFlags"><span data-icon="home" aria-hidden="true"></span><span class="nav-label" aria-hidden="true">FFlags</span><span class="navcount" id="nav-count">0</span></button>
+        <button class="navbtn" data-page="lua" aria-label="Lua VM"><span data-icon="code" aria-hidden="true"></span><span class="nav-label" aria-hidden="true">Lua VM</span></button>
+        <button class="navbtn" data-page="presets" aria-label="Saved Presets"><span data-icon="bookmark" aria-hidden="true"></span><span class="nav-label" aria-hidden="true">Saved Presets</span></button>
+        <button class="navbtn" data-page="scc" aria-label="Presets"><span data-icon="grid" aria-hidden="true"></span><span class="nav-label" aria-hidden="true">Presets</span></button>
+        <button class="navbtn" data-page="community" aria-label="Community FFlags"><span data-icon="community" aria-hidden="true"></span><span class="nav-label" aria-hidden="true">Community FFlags</span></button>
+        <button class="navbtn" data-page="global-settings" aria-label="GlobalSettings"><span data-icon="layers" aria-hidden="true"></span><span class="nav-label" aria-hidden="true">GlobalSettings</span></button>
+        <button class="navbtn" data-page="logs" aria-label="Console"><span data-icon="console" aria-hidden="true"></span><span class="nav-label" aria-hidden="true">Console</span></button>
+        <button class="navbtn" data-page="settings" aria-label="Settings"><span data-icon="settings" aria-hidden="true"></span><span class="nav-label" aria-hidden="true">Settings</span></button>
+      </nav>
+      <div class="window-actions">
+        <button class="update-chip" id="update-chip" data-action="update-show" hidden aria-controls="update-panel" aria-expanded="false"><span data-icon="download"></span><span id="update-chip-label">Update available</span></button>
+        <button class="iconbutton" data-page="credits" aria-label="Credits" title="Credits"><span data-icon="heart"></span></button>
+        <button class="iconbutton" data-action="discord" aria-label="Discord" title="Discord"><span data-icon="discord"></span></button>
+        <button class="iconbutton" data-action="minimize" aria-label="Minimize"><span data-icon="minus"></span></button>
+        <button class="iconbutton danger" data-action="close" aria-label="Close"><span data-icon="close"></span></button>
+      </div>
+    </div>
+    <section class="startup-screen" id="startup-screen" aria-label="Starting Solace">
+      <div class="startup-panel">
+        <div class="startup-brand pywebview-drag-region"><img class="startup-logo" src="solace.ico" alt=""><div><h1>Solace</h1><span class="version">v1.0</span></div></div>
+        <p class="startup-message" id="startup-message" role="status" aria-live="polite">Loading...</p>
+        <div class="startup-progress" id="startup-progress" role="progressbar" aria-label="Loading"></div>
+        <p class="startup-countdown" id="startup-countdown" hidden></p>
+        <div class="actions startup-actions hidden" id="startup-actions">
+          <button class="btn hidden" id="startup-retry" data-action="startup-retry">Retry connection</button>
+          <button class="btn hidden" id="startup-check" data-action="startup-check">Check again</button>
+          <button class="btn primary hidden" id="startup-update" data-action="startup-update">Update now</button>
+          <button class="btn hidden" id="startup-continue" data-action="startup-continue">Continue</button>
+        </div>
+        <p class="startup-detail" id="startup-detail" hidden></p>
+      </div>
+    </section>
+    <div class="shell" id="workspace-shell" hidden inert aria-hidden="true">
+      <div class="workspace"><main class="content" id="content"></main></div>
+    </div>
+  </div>
+  <section class="update-panel" id="update-panel" hidden role="region" aria-labelledby="update-panel-title">
+    <header class="update-panel-head"><div class="update-emblem" id="update-emblem"><span data-icon="download"></span></div><div class="update-heading"><p class="update-eyebrow">SOLACE UPDATE</p><h2 id="update-panel-title" role="status" aria-live="polite">New version ready</h2></div><button class="iconbutton" data-action="update-dismiss" aria-label="Hide update progress"><span data-icon="close"></span></button></header>
+    <div class="update-panel-body">
+      <div class="update-versions"><span id="update-from">v1.0</span><span data-icon="arrow"></span><strong id="update-to">Latest release</strong><span class="update-mode" id="update-mode">Automatic</span></div>
+      <p class="update-description" id="update-description"></p>
+      <div class="update-meter" id="update-meter" hidden><progress class="update-progress" id="update-progress" max="100" aria-label="Update progress"></progress><div class="update-progress-label"><span id="update-progress-text"></span><span id="update-bytes"></span></div></div>
+      <ol class="update-track" id="update-track" aria-label="Update steps" hidden><li data-update-step="0"><span class="dot"></span>Download</li><li data-update-step="1"><span class="dot"></span>Prepare</li><li data-update-step="2"><span class="dot"></span>Restart</li></ol>
+      <p class="update-error" id="update-error" role="alert" hidden></p>
+      <footer class="update-panel-foot"><button class="btn ghost small" id="update-panel-release" data-action="release">Release notes</button><div class="actions"><button class="btn" id="update-panel-check" data-action="updates" hidden>Check again</button><button class="btn primary" id="update-panel-install" data-action="update-install" hidden><span data-icon="download"></span>Update now</button><span class="muted" id="update-keep-open" hidden>Keep Solace open</span></div></footer>
+    </div>
+  </section>
+  <div class="modalback hidden" id="modal-back" role="presentation">
+    <section class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"></section>
+  </div>
+  <div class="drop-overlay" id="drop-overlay" aria-hidden="true">Drop FFlag JSON to import</div>
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+  <script>
+(() => {
+  'use strict';
+
+  class Snowfall {
+    constructor(canvas) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext('2d', { alpha: true });
+      this.enabled = false;
+      this.wind = 0;
+      this.targetWind = 0;
+      this.particles = [];
+      this.banks = new Float32Array(1);
+      this.ground = new Float32Array([12]);
+      this.width = this.height = 1;
+      this.frame = 0;
+      this.lastTime = 0;
+      this.drawTime = 0;
+      this.gradient = null;
+      this.lastPointer = null;
+      this.tick = this.tick.bind(this);
+      window.addEventListener('resize', () => this.resize(), { passive: true });
+      window.addEventListener('pointermove', event => {
+        const position = event.clientX / this.width * 2 - 1;
+        const movement = this.lastPointer === null ? 0 : event.clientX - this.lastPointer;
+        this.targetWind = Math.max(-1.7, Math.min(1.7, position * 1.1 + movement * .025));
+        this.lastPointer = event.clientX;
+      }, { passive: true });
+      document.addEventListener('pointerleave', () => {
+        this.targetWind = 0;
+        this.lastPointer = null;
+      });
+      document.addEventListener('visibilitychange', () => {
+        cancelAnimationFrame(this.frame);
+        this.frame = 0;
+        if (!document.hidden && this.enabled) this.start();
+      });
+      this.canvas.width = this.canvas.height = 1;
+    }
+
+    particle(initial = false, particle = {}) {
+      particle.x = Math.random() * this.width;
+      particle.y = initial ? Math.random() * this.height : -10 - Math.random() * 40;
+      particle.radius = .55 + Math.random() ** 2 * 1.9;
+      particle.speed = 26 + Math.random() * 57;
+      particle.phase = Math.random() * Math.PI * 2;
+      particle.sway = 2 + Math.random() * 10;
+      particle.color = `rgba(242,242,242,${.22 + Math.random() * .59})`;
+      return particle;
+    }
+
+    resize() {
+      if (!this.enabled) return;
+      const oldWidth = this.width, oldHeight = this.height, oldBanks = this.banks;
+      this.width = window.innerWidth;
+      this.height = window.innerHeight;
+      this.ratio = Math.min(window.devicePixelRatio || 1, 1.25);
+      this.canvas.width = Math.round(this.width * this.ratio);
+      this.canvas.height = Math.round(this.height * this.ratio);
+      this.canvas.style.width = this.width + 'px';
+      this.canvas.style.height = this.height + 'px';
+      this.ctx?.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
+      if (this.ctx) {
+        this.gradient = this.ctx.createLinearGradient(0, this.height - 44, 0, this.height);
+        this.gradient.addColorStop(0, 'rgba(235,235,235,.85)');
+        this.gradient.addColorStop(.5, 'rgba(150,150,150,.7)');
+        this.gradient.addColorStop(1, 'rgba(48,48,48,.5)');
+      }
+      this.banks = new Float32Array(Math.ceil(this.width / 6) + 2);
+      this.ground = new Float32Array(this.banks.length);
+      for (let i = 0; i < this.banks.length; i++) {
+        this.banks[i] = oldBanks[Math.min(oldBanks.length - 1, Math.floor(i / this.banks.length * oldBanks.length))] || 0;
+        this.ground[i] = 12 + Math.sin(i * .16) * 1.5 + Math.sin(i * .043) * 2.6;
+      }
+      for (const particle of this.particles) {
+        particle.x *= this.width / oldWidth;
+        particle.y *= this.height / oldHeight;
+      }
+      const count = Math.round(Math.max(100, Math.min(220, this.width * this.height / 5200)));
+      while (this.particles.length < count) this.particles.push(this.particle(true));
+      this.particles.length = count;
+    }
+
+    setEnabled(enabled) {
+      if (this.enabled === enabled) return;
+      this.enabled = enabled;
+      cancelAnimationFrame(this.frame);
+      this.frame = 0;
+      if (enabled) {
+        this.resize();
+        if (!document.hidden) this.start();
+      } else {
+        this.canvas.width = this.canvas.height = 1;
+        this.particles.length = 0;
+        this.gradient = null;
+      }
+    }
+
+    start() {
+      if (this.frame || !this.ctx) return;
+      this.lastTime = 0;
+      this.drawTime = 0;
+      this.frame = requestAnimationFrame(this.tick);
+    }
+
+    surface(index) {
+      return this.ground[index] + this.banks[index];
+    }
+
+    settle(x, radius) {
+      const center = Math.min(this.banks.length - 1, Math.max(0, Math.floor(x / 6)));
+      for (let offset = -3; offset <= 3; offset++) {
+        const index = center + offset;
+        if (index >= 0 && index < this.banks.length) {
+          this.banks[index] = Math.min(36, this.banks[index] + radius * .65 * (1 - Math.abs(offset) / 4));
+        }
+      }
+    }
+
+    tick(time) {
+      if (!this.enabled || document.hidden) { this.frame = 0; return; }
+      this.frame = requestAnimationFrame(this.tick);
+      if (this.drawTime && time - this.drawTime < 32) return;
+      const dt = this.lastTime ? Math.min((time - this.lastTime) / 1000, .06) : .025;
+      this.lastTime = this.drawTime = time;
+      this.wind += (this.targetWind - this.wind) * Math.min(1, dt * 4.5);
+      const ctx = this.ctx;
+      ctx.clearRect(0, 0, this.width, this.height);
+      for (const particle of this.particles) {
+        particle.phase += dt * .8;
+        const vx = this.wind * (29 + particle.speed * .55) + Math.sin(particle.phase) * particle.sway;
+        particle.x += vx * dt;
+        particle.y += particle.speed * dt;
+        if (particle.x < -15) particle.x = this.width + 10;
+        if (particle.x > this.width + 15) particle.x = -10;
+        const bank = Math.min(this.banks.length - 1, Math.max(0, Math.floor(particle.x / 6)));
+        if (particle.y >= this.height - this.surface(bank)) {
+          this.settle(particle.x, particle.radius);
+          this.particle(false, particle);
+        }
+        ctx.fillStyle = particle.color;
+        ctx.beginPath();
+        ctx.ellipse(particle.x, particle.y, particle.radius * .7,
+                    particle.radius * (1.35 + Math.abs(this.wind) * .45),
+                    -Math.atan2(vx, particle.speed), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = this.gradient || '#dedede';
+      ctx.beginPath();
+      ctx.moveTo(0, this.height);
+      ctx.lineTo(0, this.height - this.surface(0));
+      for (let i = 1; i < this.banks.length - 1; i++) {
+        const x = i * 6, y = this.height - this.surface(i);
+        const nextY = this.height - this.surface(i + 1);
+        ctx.quadraticCurveTo(x, y, x + 3, (y + nextY) / 2);
+        this.banks[i] *= .999992;
+      }
+      ctx.lineTo(this.width, this.height);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  window.snowfall = new Snowfall(document.getElementById('snow'));
+})();
+
+</script>
+  <script>
+'use strict';
+
+window.solaceLogos = {};
+window.solaceLogoColors = {};
+window.solaceExternal = {};
+window.solaceCustom = {};
+window.solacePreferences = {};
+window.solaceVersion = 'v1.0';
+window.solaceNative = false;
+window.solaceInitialPage = 'flags';
+window.solaceLogoSource = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAYAAADimHc4AAATkklEQVR42u1ceZgU5Zn/vd9XPSfiDMihgGgANRwigSURJVxe0YgupluFrBuN0SwxJhpdfBTsngis7KOJR5aAGFezkkA3iSQKEYjL4YHgcMzADCiHgBfMffd0VX3fu39U1UzPPXHpGcD+PU89DdNV1VXv772+t963gCSSSCKJJJJIIokkkkiim0Fd/YMiKfMkvtKWkLSAJJJIIokkkkgimW6dUtcVDAZpxIgRVFBQQJg8uXuuYtMmnZOTo78qyiCCwaDBzIKIkhbQZQgGBYdCREQq7q99p95wwwUXXjh0cFpW9nkZPl+mUpZPQ4CYmYnJWcQY0FqDJLMQAtAGmBQDGqwUaQ1oaEEOmIiIFTNJUkRElqVICGcpROScGQA0s0qR0rc3d8e69Wv/8l4wGBSJsgSjO8kPh1kEAqQoJwcABj/42BPfHTpyxPX9zxs4NqtXn749s7IpIyMN0vABRA3aojW7ZyAQM9jVJSICiMHsfs+AIIDdIwkAO7sAaDwODDAAEgxiQDMjPUXiqdA8c/3av7w3YsSIhCmq0V1aL+bP14EAqczs7JEPPha6/58un/i9oRePyk7rYYA1YNnQSkEBmm3lCIwcWUFrgFgABBDYFaUjZgJgayYhiNnhqOHvcSJ3/+USyu6x2jmbkNKurbd8SnNRokXR5QSEw2EZCASUBnr8dM7ceVdNn3Hf8MvGZGgNmDFl11ZbYNYCREQE2aqnZAKTcjSXG79mzdDu/krpBi9LxCCiBssRovF8WrNrOc65mBlSSkSjdUZ1VVnpGUWA3xW+LzNz5NPPLXvluu/d+g0YgqN12mK2JREkEUDUUYmKG3SYXdfEzGDXQshzQe2EOM9NUZxriwuMsqqigg8e2H8cACKRyOkfhD3NH/fNK77zwC8X/PGKqZPOrq1RlrKUJJKO6Eh/6UtqiAut3SShhQW0Zg2OFWlOz0wV+/N3l904dcIo1Ec/d70bn7YW4Al/wuRpN82Zv2jF6PFj08pLY7ZhCIMEAdBfWh/aE3yjtpOr8Y4cvWPayHbZ5wO+OPbpEUSjJ6SUUEpxomST8HJ0MBgUt912m7pk5MjLHwwuWD56/NjUivKYklLIf+Q8zNywJdLIhWFoZQEffVTwPgBl27ZMpHwSTYAIhUKstT7/gUfnrxx/xTczKytMJaUQTbSPRYeCYm7c2r4VihM6tYgXHXkRZoZhSPnJkSPYsn7dnwAgEAicvkGY2ckw7nss9JvrZtw0qKrKtoQgoz0N9bKS1txDc1/e8hyM+KSz4+NaXK9Oz4DYvzcvb/vbG99hZiIifVpagD8clkIIPXHitMCt37/zxnoLttbKaNRmz52wuzJq1y+7pFAbtyDaFL5HUFPLac3iGCmpqbqitIbeWvvGfwEwI5GISFTwTXQWRK72+5558Q+5N99x+8jKcksL6RDuEeDk6G0Lvf3AS81ug5tZQbzLoVa/8yzD1X6V1SvFWL08kn//HYEJzBwlIk40AQlxQX5/WBCRmjztxu9MmDptVDQKRcJZujYKjyDEPyr05muBeCP2zivaFH58ytkYTxhaae6ZlYZ9efv1K0uX/kwIURsKhRKu/QkjIBz2MxFwzc3f/UG/gX1RVWmxAMXdDf+/DJDQUNBpOB+ziEtn0Wrg9QTu/S4RwbZtZGSmq6rKKt/vly4O7nj3rU1e2twVKXoiCCAhhE7Lzh407Osjp1gazKzFP6TuHf2AV+CJE3DL7KhlLGhMYR1r0EpxRo90BTvqe+nZp5YtX/r8L5lZNqvMJjZNPPnuxy+YGVdOnDxm4AVfO9syoeOjpxBtBdPOCN5duVJLzyAEN4sn3Obvaa0BwO6RlSaqyop9zy984rnnFj5xr/ssoksfwJx0Cxg+ezghAoy5dMywXn36slJaU8fFnZNnGU00vZn2M7OQhkpPTzHS0+Hb/s77ZSuXvThn1R9/96Ir/IQH3YQTEJoc4hzkoHf/foNTUgXV1tonbU3hFvuhtIYQxEQEN1fnuP2IGdzgpZjYkIJFqk+kpkKCIT4s2GflvrslPPf++3MA80B3CT+hCzEjLaM3kSOQ1lxJ5wIwQ2tmIaRKTU2FEDAMX6NHoZapvJPdAJACIOnE5VgUOHH8Exw7fPDTPbty1y5ftmTZJ4cP53p1qq70+V1BAAOANFJS23P1HYUB1syGz9CZPYQBQJSdKEdp0Rf1VTUVlaZlmZKk0mDBDJJCWGBihjIECdYM24zWmrF6s6yqovTYF59/kb/t7U073nlr3U4AZa6lCKIQuirb6XILsMyY/WXtWWvWmT1SpFlvih3v5h4r3JO3bnfuts073t+469jBY6UATAAqbumr3BzUK5wpAJa7X1ygFlBKyVAoxF0dbLs0DQWAmvKSKDRAJJi58/fKDH12VorcuXV79drV4QUv/vrpZZ7WekLsbEC2bZucguAmKixczJFIRHenu+maILxpEwFAVUXph7F6xSQIrDov/B49fHLD62sKHv7hXTMrKorypZSwbVsGIhEgEkFRURFN7kSfUGHhCA4EAohEIuxaB+OrAL/fLwFgyrU3TH/no8+5sJzt/OKY3lNitrvlF8fsj2Oswn9/9yiAwUSEpUuX+jyL+tL9QkSQUoKZZTAYNHCKteSfdAuIRCJaCIFtb2/cfuTQ/pJzB53b26p2csXmaWV83u7zpXB5SYUMv/y7RwEcXbJkie/ee++14lyKBjDw+hmBYdm9+mQJn6ZYzCa2bZmWmcYcs7WSEqmpBut65uqamujRTw8V73znnRKl1KfxroeZRSAQoEgkos44AgCwUkoS0fGd77/32pVTp/xISmkzs9G8EBZHiU5Lh5GXW3hw1asvveZqux2n+fTDnz7w71ffOOPh8wYPyU5PTwcIEF7mLgXYK9ZJglAKpmWhuqZa11WXVdVU1R797LNP8gt37Xr35cW/3kREHzazKn0mEQCiEDMznXPOeb+aOPnqWWOuHJ9aWR5j4ZYj48vAbnGNpQSqy4oPEFFdXCGHpDQ0gF6XT7kmdO3VV6Z8VoF6Ym2QEAzt1OW8x70Ul96mA5R1Tl9hGEOyfD5kMWN01fRb/mX6rTNr9xfsWrf65VefIaK3iQgrV66U3ZWOJsgf5uhIJCJKS7/Y//v/XraguqJSpmek2kqptla5zlLWSMlsVkbgeWquYObyLevWPPLe1h18VjrSpCE4FosJy45J04xJy4pJ24xJyzKlbXmfpjBjJmrrTF1RGVPV1ZZtpKTZl44blznr7h/NWLBs2ZacXy9eycwXBQIBFQ6HJc4wEDs1YvGTOXNXHKq2+GANm7tPRFUrAVgdqGW9dltBBVLPvpCZCcGgiCcIAAYMuXjKk79Ztmn7x8f5iMVcUKasXcejKq8opvOKYjq/2Owg2Md0fnFM5Reb1kc1bB+zmMNvbSmZdPX027xV8ZlIAgFImf3wY69sP3qcj5jMe0stM6+ovjkR1oFqzY/Of+plV+hGfL3CJRMAxFU33PyjF1a8dmR/aT0fijLvKbKsvBP1Or/YIcIhw9nazLqK6vWeYsv8OMb81u797L9t5o/PWBKkdO5p2nen3798zYayj+uYD0eZC8uVmVcUs/OL6vXuE/V6fzlbucdKeNbsn88DACkNTHJSx4YUN6621PtfZ98/L7xhc+WRKPOBWla7T0TtvKL6BhLyimLNLK3ptqfE0ruPx+wjJtt/31Wgvn3tVdOJCME46zvT3BEAXPSTOXNfWPHmpqp95TE+ajJ/WM26sFxZeUX11r5KNrcdLeZ5i55ZDOAczwV56wsAmDRpkuGRCuDrD4cWLv/bB3n6qMW8v5KtXcejdmsENBJjNnzuLbH17uP19lGT9cur138O4DyH5DOPBK/y6P13yJ33/Xze86+u3L1ux15rX1mMj1nMh+qYD9ezdaCa+YU/vXHgmun/fEezWOAJhjZu3Gh4pYmLhg+fuui3L733wbET/HGswc3FEWDpvCLLFb7VhIT8YlMXlNmxQ7XMP37okWeca+UucUXdMaAhmJmEEMrNeHz9Bw0afcvMO745YPCQaYMHn/+N7D79B/Xue64YOrgXKmtMvPnG+p2b3nz9ifArL6x2nwG0OJ+70BLX+f13+2+/6/Ep1143wLShYrGY8EhyHoSxy6FuUjdi1tyjZypt37i55PbvTB4lhDihtU5YT2h3EtAguGAwKObPn988Pc0aMuqSr11++ZTR5w0YNOrcQQMu6NVv4MXRipKeG954fcu611cvGTv2F1s3b85R8cLx+/0yHA5r98HKwDkL/uPJm2fdOSu7Vz9l1scEuSQ4i0CnH7XJeoQZhi9F1VVXGI8/MPv2Nav+uMIfDstIN5eru8QKg8GgCIfDkpmFaLtltOfoCRMuy+rTZ7TfH0xpa6dgMGgYhhO37/75nGf3FNdwQbmyvDTV2axWg3RBqW0eirJ+9OnnnnZdnjwTXVD71xMMkr+wkLKzs8XYsWNxzz33aAAshNCe63FdDjWTPIJOFZSGDy/wLVy4sN6yrCF/3pz74ahxY0VNdX1DKbvN9nRmdVZ2ivFGeNXr9830T++Oh/Rd7oZczZduXGinY6Jpd0NrgxXNkPnIol8t2X28WheUqc5VZIti9lGb+aXX1myNT59Pu1pQZ0rW4XCYiUg36z5OA5AJIDUu23E/Ge4ol45bqHnlOALgG3LJkJ4jx00a9I1LLx1/yejLbhkx7vKLiFK0raxm7djt+AMGpJGSBufpmg0goYG4qwkQ7PgP5WrzBXf/4uFrho+4bHy/fn2HpffI7mdIkQVJPm2zBAFa2wLOUzWCBqQUmgEozQIEIq2d5nYpjZTMjJTevfrJ3n16gSRQW20pZtsVfudlKIUw49IkPiMswO/3y1WrVikiwviJE6fO+P6d9424dMzUC4defPZZPdPB5KSJOu7ZFZH7KEsDQrglbDRWPr0pSNaArQDNYGjY0TrNStuCCMJpSWoqQ625xWiSe1omAmxLFQHQtm0nPAZ06YgSgAuffHbpoglXXes/f9hgxExAmbCrq2123IsiZlcypBtaTABAEMGbIPOG8ppWVJ2eUYaQ3lRkk2G+OFLbbIEXgpUCSkuKPumqJCXhBISZZYBITbv++pvufuCRJRO+PbF/vQlVVWkywIKIZINKQ4C8Xn8SYGaIuGEN2aKMHf8Mwg3ULbyGO0XM3CSAt+ofhYG6WhMf7cvbCyR2OrJLCAiHHeHf6P/+v/3s0UcXDx3+dVRV2RazMpyFUWtjMDpOIM6qV2u04jKa9vw7+2qHNPc4bw6hoae0HWitkZoGeWjfQfX3NW9uA4CCggI+bQlw3A6p62723/VQ8InF5w+9wK6oiJGUwjg5raLNhzS4nWVOx3IkkE5Ng/hw754PDu3fs7t5y2PCspJEnNSbjBx6yahv3fPAQ4sHDrtAlVfUCynbbupxNL3l/RJRo/YyOVvD3wFBsqHzPX5f7/tOuXGnDMHlJTX09oa//Q6A6orxpEQFGXK1J/PpZa++f+uds4YXl8RsaQhJLbS2KQHOg3pqDAktdvKaQuNfyCEbZsxac+2tzQS30q6us7JTxZrInz+ePfOWUe54ErqCAJEA1yOISM+8657ZN8y4ZXhVNSwhSDZ5qUO7ytio5a1Q22Q2wMmSdNzQX7tK3ur3zIzUtFQ+/ukJWr3ilceJqC7QRdqfiBhAfr9fA8ieev1Ns1Mz07iy0hRSdiz4htFUbn0AozWtbvTvbe/vBWRvTLVZOwwAsjMz4Pufxa+uXf/Xv/7htJ6Q8Tvaz1ffeMv0Md+acH603hvO60gz47S3E236Xi7ffGuP3NbWAMpWOivL51v/2povFjzy0L3MDAqFTt8BjbDfzwRg0lVXB87pm8VVVRZEJzKeplrJnbKWL2We8Z1gSumsXmkid+v22HNPBmeSEJ8GAgGJLu6WO5kWQEJIDaD314ZdNE5pkNZadCwUb46ri+6YGbat1NnZaTIvd7e9aN7cH+Tt2LHp8XnzjO5oVTxpBDjDeRrDR48e0v/cAeeYJhin2Nv3WGsWhmH37p1mbN24pWLhIw/evG3zhhXhcFjm5OTY3XFNJ5MAAMAVU68b1Lv/AKEVNJ1CggegMnqkCimV768rw7k/nXX71G1bNq4NBoNGd07JnLwY4BKQnpF2cXqPdFh2x9ORzos5Ou/TvWDdflnBC+jMBKEN6WNfBnxSQuzdsbN67V9W/+q3i574TxDV+f3+btP8k06A3/1MSUnvBUCx1gpeExW1XExxw6sK3fVBfLkyLio3vFoM1KIK12RlQQQiwUIQhBDC54NMMSDqai3s+WBH1bat7674zeOhZ2rMmn1SSqi5c0UkJ+fMa08/66zMrL49hCyPCil8jUJq8poMbqU8zI1LAO/tiA1t7HBePwm4zwfcfUTj2ymhAWgbiEVNlBQVo6z0RNFnR47szt/5wYbfPvXkKgBHGmtUAY1T5I24J42AkJs/f7Rv3wfLXwmfa4NrASVJCwYRQwIEASKQAGlbaQFiJiKWZGhbW6RYS2gSgogBDSGFgoLUAAwptdI2sXZ9EAMELVmy0jbbtXX1ZnV1RUl58fHDB/cf3vu/a/9cAKDIY5m1lhQKceAr0GZySsAb4j4Vx5ISWoxz2wepnd/oqCjEzY5t7aU/bd5HKBSiwsJCjkQiX53BvCSSSCKJJJJIIokkkkgiiSSSSCKJJJJIIokkkkgiiSSSOGXxf5cMXRNqMy7RAAAAAElFTkSuQmCC';
+
+const BROWSER_THEME_COLORS = { dark: '#99c1f1', solace: '#99c1f1', midnight: '#a3b3cb', ocean: '#8ab7c7', forest: '#a0bea6', rose: '#c5a0b2', amber: '#c6b08b' };
+const BROWSER_CUSTOM_LOGO_COLORS = { custom_red: '#ef4444', custom_orange: '#f97316', custom_gold: '#eab308', custom_lime: '#84cc16', custom_green: '#22c55e', custom_teal: '#14b8a6', custom_cyan: '#06b6d4', custom_blue: '#3b82f6', custom_ice: '#99c1f1', custom_pink: '#ec4899' };
+const customLogoCache = new Map();
+
+const BUILTIN_WALLPAPERS = [
+  { id: 'builtin-nebula', name: 'Black Nebula', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900"><defs><radialGradient id="a" cx="28%" cy="22%" r="90%"><stop stop-color="#171717"/><stop offset=".55" stop-color="#2a2a2a"/><stop offset="1" stop-color="#080808"/></radialGradient><radialGradient id="b" cx="78%" cy="76%" r="62%"><stop stop-color="#5a5a5a" stop-opacity=".7"/><stop offset="1" stop-color="#5a5a5a" stop-opacity="0"/></radialGradient></defs><rect width="1600" height="900" fill="url(#a)"/><ellipse cx="1260" cy="700" rx="640" ry="430" fill="url(#b)"/></svg>' },
+  { id: 'builtin-aurora', name: 'Night Aurora', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900"><defs><linearGradient id="a" x2="1" y2="1"><stop stop-color="#070707"/><stop offset="1" stop-color="#141414"/></linearGradient><linearGradient id="b" x2="0" y2="1"><stop stop-color="#4a4a4a" stop-opacity=".8"/><stop offset="1" stop-color="#4a4a4a" stop-opacity="0"/></linearGradient></defs><rect width="1600" height="900" fill="url(#a)"/><path d="M0 660Q300 330 660 560T1600 400V900H0Z" fill="url(#b)" opacity=".8"/><path d="M0 810Q420 500 820 700T1600 560V900H0Z" fill="#383838" opacity=".18"/></svg>' },
+  { id: 'builtin-grid', name: 'Light Grid', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900"><defs><linearGradient id="a" x2="1" y2="1"><stop stop-color="#090909"/><stop offset="1" stop-color="#111111"/></linearGradient><pattern id="g" width="80" height="80" patternUnits="userSpaceOnUse"><path d="M80 0H0V80" fill="none" stroke="#4a4a4a" stroke-opacity=".22" stroke-width="2"/></pattern></defs><rect width="1600" height="900" fill="url(#a)"/><rect width="1600" height="900" fill="url(#g)"/><circle cx="800" cy="450" r="330" fill="#3a3a3a" opacity=".14"/></svg>' },
+  { id: 'builtin-peaks', name: 'Dark Peaks', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900"><defs><linearGradient id="a" y2="1"><stop stop-color="#0e0e0e"/><stop offset="1" stop-color="#070707"/></linearGradient></defs><rect width="1600" height="900" fill="url(#a)"/><circle cx="1180" cy="230" r="120" fill="#656565" opacity=".2"/><path d="M0 720 320 360 570 620 920 280 1280 640 1600 400V900H0Z" fill="#1b1b1b"/><path d="M0 810 420 540 760 760 1100 500 1600 780V900H0Z" fill="#101010"/></svg>' },
+  { id: 'builtin-bokeh', name: 'Soft Bokeh', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900"><defs><radialGradient id="a" cx="50%" cy="45%"><stop stop-color="#111111"/><stop offset="1" stop-color="#060606"/></radialGradient></defs><rect width="1600" height="900" fill="url(#a)"/><g fill="#656565"><circle cx="260" cy="200" r="112" opacity=".1"/><circle cx="560" cy="640" r="170" opacity=".08"/><circle cx="980" cy="260" r="140" opacity=".12"/><circle cx="1320" cy="660" r="200" opacity=".07"/><circle cx="820" cy="440" r="70" opacity=".16"/></g></svg>' },
+].map(item => ({ ...item, url: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(item.svg), builtin: true }));
+
+const BROWSER_PREFS_KEY = 'solace.preferences.v1';
+const BROWSER_WALL_KEY = 'solace.wallpapers.v1';
+const BROWSER_STORAGE_ERROR = 'Browser storage is full or unavailable';
+const browserDefaults = { rpc: true, motion: true, snow: true, theme: 'dark', tray: true, startup: true, desktop_defaults: 1, offset_source: 'theo', LockF: true, auto_update: true, external_enabled: false, stream_proof: false, wallpaper: 'builtin-grid', wallpaper_name: 'Light Grid', custom_color: '', menu_opacity: 1 };
+
+function browserPrefs() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(BROWSER_PREFS_KEY) || localStorage.getItem('syn' + 'tax.preferences.v1') || '{}');
+    const prefs = raw && typeof raw === 'object' && !Array.isArray(raw) ? { ...browserDefaults, ...raw } : { ...browserDefaults };
+    if (!Object.hasOwn(BROWSER_THEME_COLORS, prefs.theme) && prefs.theme !== 'custom') prefs.theme = 'dark';
+    delete prefs.synenter;
+    delete prefs.in_game_ui;
+    if (!raw || raw.desktop_defaults !== 1) {
+      Object.assign(prefs, { tray: true, startup: true, auto_update: true, desktop_defaults: 1 });
+    }
+    const builtin = BUILTIN_WALLPAPERS.find(item => item.id === prefs.wallpaper);
+    if (builtin) prefs.wallpaper_name = builtin.name;
+    else if (!prefs.wallpaper) prefs.wallpaper_name = '';
+    return prefs;
+  } catch { return { ...browserDefaults }; }
+}
+
+function browserSavePrefs(values) {
+  try { localStorage.setItem(BROWSER_PREFS_KEY, JSON.stringify(values)); return true; }
+  catch { return false; }
+}
+
+function browserImports() {
+  try {
+    const value = JSON.parse(localStorage.getItem(BROWSER_WALL_KEY) || localStorage.getItem('syn' + 'tax.wallpapers.v1') || '[]');
+    return Array.isArray(value) ? value.filter(item => item && typeof item.id === 'string' && typeof item.url === 'string').slice(0, 8) : [];
+  } catch { return []; }
+}
+
+function browserSaveImports(items) {
+  try { localStorage.setItem(BROWSER_WALL_KEY, JSON.stringify(items.slice(0, 8))); return true; }
+  catch { return false; }
+}
+
+function browserCustom(settings) {
+  const valid = /^#[a-f0-9]{6}$/i.test(settings.custom_color || '');
+  const color = valid ? settings.custom_color.toLowerCase() : '';
+  return { color, accent: color, logoTheme: color || 'dark' };
+}
+
+function browserWallpaperList() {
+  const prefs = browserPrefs();
+  const imports = browserImports().map(item => ({ file: item.id, name: item.name, url: item.url, selected: item.id === prefs.wallpaper }));
+  const builtins = BUILTIN_WALLPAPERS.map(item => ({ ...item, file: item.id, selected: item.id === prefs.wallpaper }));
+  const chosen = [...builtins, ...imports].find(item => item.file === prefs.wallpaper);
+  return { ok: true, wallpapers: imports, suggestions: builtins, current: prefs.wallpaper, name: chosen ? chosen.name : '', url: chosen ? chosen.url : '' };
+}
+
+function browserApi() {
+  const ok = (values = {}) => ({ ok: true, ...values });
+  const globals = () => ({ items: [], owners: ['UserGameSettings'], types: ['bool', 'int', 'float', 'string', 'token'], path: '', error: '', exists: false });
+  return {
+    get_state: () => {
+      const prefs = browserPrefs();
+      return ok({ version: window.solaceVersion, revision: 1, rows: [], status: { state: 'waiting', flags: {}, revision: 0 }, catalog_revision: 0, preset_revision: 0,
+        logs: [], update: { state: 'current' }, startup: { state: 'ready', message: 'Ready', completed: 4, total: 4 }, settings: prefs,
+        capabilities: { auto_update: false, external: false }, external: { enabled: false, running: false, supported: false, path: '' },
+        dump: {}, configs: { state: 'offline' }, window_active: true, custom: browserCustom(prefs) });
+    },
+    save_preferences: (rpc, motion, snow, theme, tray, startup, LockF, auto_update, external_enabled, stream_proof, wallpaper, custom_color, menu_opacity) => {
+      const previous = browserPrefs();
+      const values = { ...previous, rpc: !!rpc, motion: !!motion, snow: snow !== false, theme: theme || previous.theme,
+        tray: !!tray, startup: !!startup, LockF: LockF !== false, auto_update: auto_update === null || auto_update === undefined ? previous.auto_update : !!auto_update, external_enabled: false, stream_proof: false,
+        wallpaper: wallpaper === null || wallpaper === undefined ? previous.wallpaper : String(wallpaper || ''),
+        custom_color: /^#[a-f0-9]{6}$/i.test(custom_color || '') ? custom_color.toLowerCase() : '',
+        menu_opacity: Number(menu_opacity) >= .5 && Number(menu_opacity) <= 1 ? Number(menu_opacity) : 1 };
+      values.wallpaper_name = (browserWallpaperList().suggestions.concat(browserImports().map(item => ({ id: item.id, name: item.name }))).find(item => (item.id || item.file) === values.wallpaper) || {}).name || '';
+      if (!browserSavePrefs(values)) return { ok: false, error: BROWSER_STORAGE_ERROR };
+      return ok({ preferences: values, custom: browserCustom(values), menu_opacity: values.menu_opacity });
+    },
+    list_wallpapers: () => browserWallpaperList(),
+    import_wallpaper: (name, dataUrl) => {
+      if (typeof dataUrl !== 'string' || !/^data:image\/(png|jpe?g|webp|gif|bmp);base64,/.test(dataUrl) || dataUrl.length > 6 * 1024 * 1024) return { ok: false, error: 'Invalid image' };
+      const previous = browserImports();
+      const prefs = browserPrefs();
+      const entry = { id: 'import-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8), name: String(name || 'Wallpaper').slice(0, 60), url: dataUrl };
+      const items = [entry, ...previous].slice(0, 8);
+      const active = previous.find(item => item.id === prefs.wallpaper);
+      if (active && !items.some(item => item.id === active.id)) items[items.length - 1] = active;
+      if (!browserSaveImports(items)) return { ok: false, error: BROWSER_STORAGE_ERROR };
+      if (!browserSavePrefs({ ...prefs, wallpaper: entry.id, wallpaper_name: entry.name })) {
+        const restored = browserSaveImports(previous);
+        return { ok: false, error: restored ? BROWSER_STORAGE_ERROR : 'Image imported, but selection could not be saved' };
+      }
+      return browserWallpaperList();
+    },
+    select_wallpaper: filename => {
+      if (filename !== null && filename !== undefined && typeof filename !== 'string') return { ok: false, error: 'Invalid wallpaper' };
+      const prefs = browserPrefs();
+      if (!browserSavePrefs({ ...prefs, wallpaper: filename || '', wallpaper_name: filename ? browserWallpaperList().suggestions.concat(browserImports()).find(item => (item.id || item.file) === filename)?.name || '' : '' })) return { ok: false, error: BROWSER_STORAGE_ERROR };
+      return browserWallpaperList();
+    },
+    show_main_window: () => ok(), complete_startup: () => ok(), minimize_window: () => ok(), close_window: () => ok(),
+    open_discord: () => ok(), open_release: () => ok(), open_catalog_source: () => ok(), check_updates: () => ok(), install_update: () => ok(),
+    get_catalog: () => ok({ items: [], count: 0, total: 0, page: 0, more: false, revision: 0 }),
+    get_presets: () => ok({ items: [], revision: 0, catalog_revision: 0 }),
+    get_community: () => ok({ items: [], revision: 0, catalog_revision: 0 }),
+    get_global_settings: () => ok(globals()), set_global_setting: () => ok(globals()), delete_global_setting: () => ok(globals()),
+    get_raw_flags: () => ok({ content: '{}' }), set_raw_flags: () => ok(), inspect_flags: () => ok({ rows: [] }), debloat_draft: () => ok({ rows: [], removed: 0 }),
+    get_external_view: () => ok({ revision: 0, data: null }), set_external_setting: () => ok(), external_command: () => ok(),
+    refresh_configs: () => ok({ state: 'offline' }),
+  };
+}
+
+if (!window.solaceNative && !window.pywebview?.api) {
+  window.__solaceBrowserMode = true;
+  window.solacePreferences = { ...browserDefaults, ...browserPrefs() };
+  window.solaceCustom = browserCustom(window.solacePreferences);
+  window.solaceExternal = { settings: {}, schema: [] };
+  window.solaceLogoColors = { ...BROWSER_THEME_COLORS, ...BROWSER_CUSTOM_LOGO_COLORS };
+  window.pywebview = { api: browserApi() };
+}
+
+const logoSourceImage = new Image();
+logoSourceImage.onload = () => {
+  customLogoCache.clear();
+  if (window.__solaceBrowserMode) {
+    for (const [name, color] of Object.entries(window.solaceLogoColors || {})) {
+      window.solaceLogos[name] = tintedLogo(color);
+    }
+  }
+  updateEffects();
+};
+logoSourceImage.src = window.solaceLogoSource || '';
+
+const themeNames = Object.keys(BROWSER_THEME_COLORS);
+
+const paths = {
+  home: 'm3 10 9-7 9 7M5 9v12h5v-7h4v7h5V9',
+  code: 'm8 7-5 5 5 5m8-10 5 5-5 5m-3-13-2 16',
+  minus: 'M5 12h14', close: 'm6 6 12 12M18 6 6 18', plus: 'M12 5v14M5 12h14',
+  sliders: 'M4 7h6m4 0h6M4 17h10m4 0h2M10 4v6m4 4v6',
+  grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+  bookmark: 'M6 3h12v18l-6-4-6 4V3z',
+  console: 'M7 8.5 10.5 12 7 15.5M13.5 15.5H18',
+  settings: 'm9 3-1 3-3 1 1 3-2 2 2 2-1 3 3 1 1 3h6l1-3 3-1-1-3 2-2-2-2 1-3-3-1-1-3H9zm3 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6',
+  heart: 'M20.8 4.6a5.5 5.5 0 0 0-7.8 0l-1 1-1-1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z',
+  community: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M16 3a4 4 0 0 1 0 8m6 10v-2a4 4 0 0 0-3-3.87M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
+  discord: 'M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z',
+  upload: 'M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5',
+  download: 'M12 3v13m-5-5 5 5 5-5M4 17v4h16v-4',
+  arrow: 'M5 12h14m-5-5 5 5-5 5',
+  code: 'm8 6-6 6 6 6m8-12 6 6-6 6m-3-15-2 18',
+  search: 'M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0',
+  trash: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7',
+  check: 'm5 12 4 4L19 6',
+  flag: 'M5 21V3m0 0c4-3 7 3 14 0v10c-7 3-10-3-14 0',
+  monitor: 'M3 4h18v13H3zM8 21h8m-4-4v4',
+  refresh: 'M20 7V2l-3 3A8 8 0 1 0 3 16m17-9h-5M4 17v5l3-3a8 8 0 0 0 14-11M4 17h5',
+  layers: 'm12 3 10 5-10 5L2 8l10-5zm-9 10 9 5 9-5M3 18l9 5 9-5',
+  bolt: 'm13 2-9 12h7l-1 8 10-13h-7l0-7',
+};
+const icon = name => {
+  const kind = name === 'discord' ? 'discord-icon' : name === 'console' ? 'console-icon' : '';
+  const shape = name === 'console' ? `<rect x="2" y="4" width="20" height="16" rx="4"/><path class="console-mark" d="${paths.console}"/>` : `<path d="${paths[name] || paths.flag}"/>`;
+  return `<svg viewBox="0 0 24 24"${kind ? ` class="${kind}"` : ''} aria-hidden="true">${shape}</svg>`;
+};
+const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const button = (label, action, image = '', style = '') => `<button class="btn ${style}" data-action="${action}">${image ? icon(image) : ''}${label}</button>`;
+const titles = { flags: 'FFlags', external: 'External', lua: 'Lua VM', presets: 'Saved Presets', scc: 'Presets', community: 'Community FFlags', 'global-settings': 'GlobalSettings', logs: 'Console', settings: 'Settings', credits: 'Credits' };
+const stateNames = { waiting: 'Waiting for Roblox', settling: 'Roblox is starting', pending: 'Ready to apply', paused: 'Lock FFlags is paused', applying: 'Applying your FFlags', ready: 'Roblox is ready', connecting: 'Connecting to Roblox', active: 'Roblox connected', partial: 'Some FFlags need attention', error: 'Could not connect to Roblox', unsupported: 'Available on Windows' };
+const rowNames = { applied: 'Applied', missing: 'Offset unavailable', failed: 'Not applied', disabled: 'Disabled', waiting: 'Pending', unknown: 'Choose type', unsupported: 'Live string replacement unsupported' };
+const typeNames = { bool: 'Bool', int: 'Int', float: 'Float', string: 'String', log: 'Log', unknown: 'Type' };
+const updateNames = { unconfigured: '', checking: 'Checking', available: 'Update available', current: 'Up to date', no_release: 'Release unavailable', missing_asset: 'Solace.exe.zip missing', downloading: 'Downloading Solace.exe.zip', preparing: 'Preparing update', restarting: 'Restarting Solace', error: 'Update failed' };
+const app = {
+  version: 'v1.0', updateSeen: '', updateDismissed: '',
+  page: ['external', 'lua'].includes(window.solaceInitialPage) ? window.solaceInitialPage : 'flags', rows: [], presets: [], revision: -1, status: { state: 'waiting', flags: {} },
+  settings: { ...browserDefaults, ...window.solacePreferences }, update: { state: 'unconfigured' },
+  capabilities: { auto_update: false, external: false }, external: { enabled: false, running: false, supported: false, path: '' }, externalEnabling: false,
+  logs: [], logId: 0, query: '', filter: 'all', limit: 100,
+  loaded: false, ready: false, opening: false, startupDelayed: false, startupState: { state: 'connecting', message: 'Loading...', completed: 0, total: 4 }, polling: null, modal: null, returnFocus: null,
+  presetRevision: -1, libraryCatalogRevision: -1, catalogRevision: -1, draft: null, community: [], dump: {}, configs: {}, windowActive: true, rowsPending: false,
+  wallpaperFile: null, wallpaperUrl: '', wallpaperItems: [], wallpaperSuggestions: [], wallpaperBusy: false, wallpapersLoaded: false,
+  catalog: { items: [], count: 0, total: 0, page: 0, more: false, query: '', loading: false, loaded: false, error: '', serial: 0, sourceRevision: -1 },
+  globalSettings: { items: [], owners: [], types: ['bool', 'int', 'float', 'string', 'token'], path: '', error: '', exists: false, loaded: false, query: '' },
+};
+const content = document.getElementById('content');
+let catalogTimer;
+let draftTimer;
+let draftSerial = 0;
+let draftValidation = null;
+let draftValidationPending = false;
+let pollTimer;
+let startupTimer;
+let flagSearchTimer;
+let globalSearchTimer;
+let preferenceQueue = Promise.resolve();
+let pendingPreferences = {};
+let opacityTimer;
+let pendingOpacity = null;
+let colorTimer;
+let pendingColor = '';
+let wallpaperLoad = null;
+let wallpaperVersion = 0;
+let appearanceKey = '';
+let appearanceLogo = 'dark';
+const rowIndex = { source: null, ids: new Map(), suffixes: new Set() };
+const DRAFT_ROW_LIMIT = 200;
+const pageEdits = new Map();
+
+function pageEditKey(element) {
+  if (element.dataset.value) return `flag:${element.dataset.value}`;
+  if (element.dataset.control) return JSON.stringify(['preset', element.closest('[data-preset]').dataset.preset, element.dataset.control]);
+  return JSON.stringify(['global', element.dataset.globalOwner, element.dataset.globalName]);
+}
+
+function rememberPageEdits() {
+  content.querySelectorAll('[data-value].dirty,[data-global-value].dirty,[data-preset] [data-control]').forEach(element => {
+    pageEdits.set(pageEditKey(element), element.value);
+  });
+}
+
+function restorePageEdits(root = content) {
+  root.querySelectorAll('[data-value],[data-global-value],[data-preset] [data-control]').forEach(element => {
+    const key = pageEditKey(element);
+    if (!pageEdits.has(key)) return;
+    element.value = pageEdits.get(key);
+    if (!element.dataset.control) element.classList.add('dirty');
+  });
+}
+
+function indexRows() {
+  if (rowIndex.source === app.rows) return;
+  rowIndex.source = app.rows;
+  rowIndex.ids = new Map(app.rows.map(row => [row.id, row]));
+  rowIndex.suffixes = new Set(app.rows.map(row => row.suffix));
+}
+
+function icons(root = document) {
+  root.querySelectorAll('[data-icon]').forEach(element => { element.innerHTML = icon(element.dataset.icon); });
+}
+
+function toast(message, error = false) {
+  const toasts = document.getElementById('toasts');
+  while (toasts.children.length >= 5) toasts.firstElementChild.remove();
+  const node = document.createElement('div');
+  node.className = 'toast' + (error ? ' error' : '');
+  node.textContent = message;
+  toasts.append(node);
+  setTimeout(() => node.remove(), 3600);
+}
+
+async function api(method, ...args) {
+  const bridge = window.pywebview?.api;
+  if (!bridge?.[method]) return { ok: false, error: 'Open Solace to use this feature' };
+  try { return await bridge[method](...args); }
+  catch { return { ok: false, error: 'That did not work. Please try again.' }; }
+}
+
+async function act(method, args = [], message = '') {
+  const result = await api(method, ...args);
+  if (result?.ok) {
+    if (message) toast(message);
+    await poll(true);
+  } else if (!result?.cancelled) toast(result?.error || 'Operation failed', true);
+  return result;
+}
+
+function head(title, actions = '', count = '') {
+  return `<div class="pagehead"><div class="pagetitle"><h1>${esc(title)}</h1>${count !== '' ? `<span class="count">${count}</span>` : ''}</div><div class="actions">${actions}</div></div>`;
+}
+
+function switchPage(page) {
+  if (!titles[page]) return;
+  if (app.page === 'external' && page !== 'external') stopExternalView();
+  app.page = page;
+  render();
+  if (page === 'presets' || page === 'scc') refreshPresets();
+  if (page === 'community') refreshCommunity();
+  if (page === 'global-settings') refreshGlobalSettings();
+  content.scrollTop = 0;
+}
+
+function render() {
+  rememberPageEdits();
+  syncPreferences();
+  document.querySelectorAll('.navbtn[data-page], .window-actions [data-page]').forEach(element => {
+    element.classList.toggle('active', element.dataset.page === app.page);
+    element.setAttribute('aria-current', element.dataset.page === app.page ? 'page' : 'false');
+  });
+  const pages = { flags: flagsPage, external: externalPage, lua: luaWorkspacePage, presets: presetsPage, scc: presetsPage, community: communityPage, 'global-settings': globalSettingsPage, settings: settingsPage, credits: creditsPage, logs: logsPage };
+  content.innerHTML = `<div class="page">${pages[app.page]()}</div>`;
+  if (app.page === 'flags') {
+    renderRows();
+    renderCatalog();
+    if (app.loaded && app.ready && !app.catalog.loaded && !app.catalog.loading && !app.catalog.error) fetchCatalog();
+    document.getElementById('catalog-scroll').addEventListener('scroll', event => {
+      const element = event.target;
+      if (element.scrollHeight - element.scrollTop - element.clientHeight < 90 && app.catalog.more && !app.catalog.loading) fetchCatalog(false, true);
+      const start = Math.max(0, Math.floor(element.scrollTop / 48) - 8);
+      if (start !== app.catalog.renderedStart) renderCatalog();
+    }, { passive: true });
+  }
+  if (app.page === 'logs') renderLogs();
+  if (app.page === 'settings') loadWallpapers();
+  if (app.page === 'external') startExternalView();
+  if (app.page === 'lua') updateLuaControls();
+  restorePageEdits();
+  updateStatus();
+  updateJobs();
+  updateEffects();
+}
+
+function flagsPage() {
+  return head('FFlags', button('Apply', 'apply', 'check', 'primary') + button('Import', 'import', 'upload') + button('Add FFlag', 'add', 'plus'), app.rows.length) + `
+    <div class="manager-grid">
+      <div class="manager-main">
+        <div class="quickbar">
+          <label>${icon('monitor')}Resolution<select class="select" id="quick-resolution" aria-label="Resolution">
+            <option value="">Select</option><option value="37">144p</option><option value="77">240p</option>
+            <option value="230">360p</option><option value="410">480p</option><option value="922">720p</option><option value="2074">1080p</option>
+          </select></label>
+          <div class="actions"><label>Lock FFlags<button class="toggle" role="switch" aria-label="Lock FFlags" aria-checked="${app.settings.LockF !== false}" data-preference="LockF"></button></label><button class="btn ghost" data-quick="fps-boost">${icon('bolt')}FPS Boost</button><button class="btn ghost" data-quick="remove-textures">${icon('layers')}No Textures</button></div>
+        </div>
+        <section class="tablepanel">
+          <div class="tabletoolbar"><div class="tabletitle">FFlags <span class="count" id="table-count">0</span>${button('Debloat', 'debloat', 'bolt', 'small ghost')}${button('Add prefixes', 'prefixes', '', 'small ghost')}</div>
+            <label class="search">${icon('search')}<input id="flag-search" type="search" placeholder="Search FFlags" aria-label="Search FFlags" value="${esc(app.query)}"></label>
+          </div>
+          <div class="tablefilters">
+            <button class="filter ${app.filter === 'all' ? 'active' : ''}" data-filter="all">All</button>
+            <button class="filter ${app.filter === 'active' ? 'active' : ''}" data-filter="active">Active</button>
+            <button class="filter ${app.filter === 'issues' ? 'active' : ''}" data-filter="issues">Issues</button>
+            <div class="actions" style="margin-left:auto">${button('JSON', 'raw', 'code', 'small ghost')}${button('Export', 'export', 'download', 'small ghost')}
+              <button class="iconbutton danger" data-action="clear" aria-label="Clear FFlags" title="Clear FFlags">${icon('trash')}</button>
+            </div>
+          </div>
+          <div class="tablewrap"><table aria-label="FFlags"><thead><tr><th>On</th><th>FFlag</th><th>Type</th><th>Value</th><th></th><th></th></tr></thead><tbody id="flag-rows"></tbody></table>
+            <div id="flags-empty"></div><button class="btn ghost loadmore hidden" id="load-more" data-action="more">Load more</button>
+          </div>
+          <div class="tablefooter"><span id="visible-count">0 FFlags</span><span>Saved</span></div>
+        </section>
+      </div>
+      <aside class="catalog" aria-label="Browse FFlags">
+        <div class="catalog-head"><h2>Browse FFlags</h2><button class="iconbutton" data-action="catalog-refresh" aria-label="Refresh FFlags">${icon('refresh')}</button></div>
+        <div class="catalog-tools"><label class="search">${icon('search')}<input id="catalog-search" type="search" placeholder="Search all FFlags" aria-label="Search all FFlags" value="${esc(app.catalog.query)}"></label>
+          <div class="catalog-caption"><span id="catalog-count">FFlags</span><button class="sourcebutton" id="catalog-source-label" data-action="catalog-source">${esc(app.settings.offset_source)}</button></div>
+        </div>
+        <div class="catalog-scroll" id="catalog-scroll"><div id="catalog-rows"></div><button class="btn ghost loadmore hidden" id="catalog-more" data-action="catalog-more">Load more</button></div>
+      </aside>
+    </div>`;
+}
+
+function filteredRows() {
+  if (!app.query && app.filter === 'all') return app.rows;
+  const query = app.query.toLowerCase();
+  return app.rows.filter(row => (!query || row.name.toLowerCase().includes(query)) &&
+    (app.filter === 'all' || app.filter === 'active' && app.status.flags[row.name] === 'applied' ||
+      app.filter === 'issues' && (row.duplicate || row.missing || row.needs_type || ['missing', 'failed', 'unsupported'].includes(app.status.flags[row.name]))));
+}
+
+function warningClass(row) {
+  return row.duplicate ? 'glow-red' : row.missing === true ? 'glow-orange' : '';
+}
+
+function renderRows() {
+  const body = document.getElementById('flag-rows');
+  if (!body) return;
+  rememberPageEdits();
+  const filtered = filteredRows(), rows = filtered.slice(0, app.limit);
+  body.innerHTML = rows.map(row => `<tr data-row="${esc(row.id)}" class="${warningClass(row)}">
+    <td><button class="toggle" role="switch" aria-checked="${!!row.enabled}" aria-label="${esc(row.name)}" data-toggle="${esc(row.id)}" ${row.needs_type ? 'disabled title="Choose type"' : ''}></button></td>
+    <td><div class="flagname" title="${esc(row.name)}"><span class="flagprefix">${esc(row.prefix)}</span><span class="flagsuffix">${esc(row.suffix)}</span></div></td>
+    <td><select class="typeinput ${row.needs_type ? 'needs-type' : ''}" data-type="${esc(row.id)}" aria-label="${esc(row.name)} type">
+      ${row.needs_type ? '<option value="unknown" selected disabled>Type</option>' : ''}
+      ${Object.entries(typeNames).filter(([type]) => type !== 'unknown').map(([type, label]) => `<option value="${type}" ${row.type === type ? 'selected' : ''}>${label}</option>`).join('')}
+    </select></td>
+    <td>${row.type === 'bool' ? `<select class="valueinput" data-value="${esc(row.id)}" aria-label="${esc(row.name)} value"><option value="true" ${['true', '1', 'yes'].includes(row.value.toLowerCase()) ? 'selected' : ''}>true</option><option value="false" ${['false', '0', 'no'].includes(row.value.toLowerCase()) ? 'selected' : ''}>false</option></select>` :
+      `<input class="valueinput" data-value="${esc(row.id)}" aria-label="${esc(row.name)} value" value="${esc(row.value)}" inputmode="${row.type === 'string' ? 'text' : 'decimal'}" spellcheck="false" ${row.needs_type ? 'disabled' : ''}>`}</td>
+    <td><span class="rowstatus" data-rowstatus="${esc(row.id)}"></span></td>
+    <td><button class="iconbutton danger" data-delete="${esc(row.id)}" aria-label="Delete ${esc(row.name)}">${icon('trash')}</button></td>
+  </tr>`).join('');
+  document.getElementById('table-count').textContent = app.rows.length;
+  document.getElementById('visible-count').textContent = `${rows.length} / ${filtered.length} FFlags`;
+  document.getElementById('load-more').classList.toggle('hidden', rows.length >= filtered.length);
+  document.getElementById('flags-empty').innerHTML = filtered.length ? '' : `<div class="empty"><div class="emptyicon">${icon(app.rows.length ? 'search' : 'flag')}</div><h3>${app.rows.length ? 'No results' : 'No FFlags'}</h3>${app.rows.length ? '' : `<div class="actions">${button('Import JSON', 'import', 'upload')}${button('Add FFlag', 'add', 'plus', 'primary')}</div>`}</div>`;
+  updateRowStatus();
+  restorePageEdits(body);
+}
+
+function updateRowStatus() {
+  if (app.page !== 'flags') return;
+  indexRows();
+  document.querySelectorAll('[data-rowstatus]').forEach(element => {
+    const row = rowIndex.ids.get(element.dataset.rowstatus);
+    const state = row?.duplicate ? 'duplicate' : row?.missing ? 'missing' : row?.needs_type ? 'unknown' : row && !row.enabled ? 'disabled' : app.status.flags[row?.name] || 'waiting';
+    if (element.dataset.state === state) return;
+    const tone = state === 'applied' ? 'good' : ['missing', 'unknown'].includes(state) ? 'warn' : ['failed', 'duplicate'].includes(state) ? 'bad' : '';
+    element.title = state === 'duplicate' ? 'Duplicate FFlag' : rowNames[state] || state;
+    element.setAttribute('aria-label', element.title);
+    element.innerHTML = `<span class="dot ${tone}"></span>`;
+    element.dataset.state = state;
+  });
+}
+
+function updateStatus() {
+  const state = app.status.state;
+  const tone = ['active', 'ready'].includes(state) ? 'good' : ['partial', 'paused', 'pending'].includes(state) ? 'warn' : state === 'error' ? 'bad' : '';
+  document.getElementById('side-status').textContent = stateNames[state] || 'Waiting for Roblox';
+  document.getElementById('side-status').title = app.status.error || '';
+  const apply = document.querySelector('[data-action="apply"]');
+  if (apply) apply.disabled = ['connecting', 'applying'].includes(state);
+  const LockF = document.querySelector('[data-preference="LockF"]');
+  if (LockF) LockF.setAttribute('aria-checked', String(app.settings.LockF !== false));
+  document.getElementById('side-dot').className = 'dot ' + tone;
+  document.getElementById('nav-count').textContent = app.rows.length;
+  updateRowStatus();
+  updateRelease();
+}
+
+async function fetchCatalog(force = false, append = false) {
+  const catalog = app.catalog, serial = ++catalog.serial;
+  catalog.loading = true;
+  catalog.error = '';
+  const page = append ? catalog.page + 1 : 0;
+  renderCatalog();
+  const result = await api('get_catalog', catalog.query, page, 60, force);
+  if (serial !== catalog.serial) return;
+  catalog.loading = false;
+  if (result.ok) {
+    Object.assign(catalog, { items: append ? catalog.items.concat(result.items) : result.items,
+      count: result.count, total: result.total, page: result.page, more: result.more, loaded: true, sourceRevision: result.revision });
+  } else {
+    catalog.error = result.error;
+    if (!append) catalog.items = [];
+  }
+  renderCatalog();
+  if (result.ok) await poll(true);
+}
+
+function renderCatalog() {
+  const list = document.getElementById('catalog-rows');
+  if (!list) return;
+  indexRows();
+  const catalog = app.catalog, existing = rowIndex.suffixes;
+  document.getElementById('catalog-count').textContent = catalog.count ? `${catalog.count.toLocaleString('en-US')} FFlags` : 'FFlags';
+  if (catalog.items.length) {
+    const scroll = document.getElementById('catalog-scroll');
+    const start = Math.max(0, Math.min(catalog.items.length - 1, Math.floor(scroll.scrollTop / 48) - 8));
+    const end = Math.min(catalog.items.length, start + Math.ceil(scroll.clientHeight / 48) + 16);
+    catalog.renderedStart = start;
+    list.innerHTML = `<div aria-hidden="true" style="height:${start * 48}px"></div>` + catalog.items.slice(start, end).map(entry => {
+      const added = existing.has(entry.clean);
+      return `<div class="catalog-row"><button class="catalog-add" data-catalog-add="${esc(entry.name)}" aria-label="${added ? 'Added' : 'Add'} ${esc(entry.full_name)}" ${added ? 'disabled' : ''}>${icon(added ? 'check' : 'plus')}</button><div class="catalog-name"><strong title="${esc(entry.full_name)}">${esc(entry.full_name)}</strong><small>${added ? 'Added' : entry.type === 'unknown' ? 'Choose type' : typeNames[entry.type]}</small></div></div>`;
+    }).join('') + `<div aria-hidden="true" style="height:${(catalog.items.length - end) * 48}px"></div>`;
+  } else {
+    const label = catalog.loading ? 'Loading FFlags' : catalog.error ? 'FFlags unavailable' : catalog.loaded ? 'No results' : 'Open desktop app';
+    list.innerHTML = `<div class="empty"><div class="emptyicon">${icon('search')}</div><h3>${label}</h3>${catalog.error ? button('Retry', 'catalog-refresh', 'refresh') : ''}</div>`;
+  }
+  const more = document.getElementById('catalog-more');
+  more.classList.toggle('hidden', !catalog.more || !!catalog.error);
+  more.disabled = catalog.loading;
+  more.textContent = catalog.loading ? 'Loading' : 'Load more';
+}
+
+function presetsPage() {
+  const items = app.presets.filter(preset => app.page === 'scc' ? preset.builtin === true : preset.builtin === false);
+  const enabled = new Map(app.rows.filter(row => row.enabled).map(row => [row.name, row.value]));
+  const toolbar = app.page === 'presets' ? button('Debloat', 'debloat-presets', 'bolt') + button('New preset', 'new-preset', 'plus', 'primary') : '';
+  return head(titles[app.page], toolbar, items.length) + `<div class="presetgrid">${items.map(preset => {
+    const rows = preset.rows || [];
+    const selected = rows.length > 0 && rows.every(entry => enabled.get(entry.name) === entry.value);
+    return `<article class="presetcard ${selected ? 'selected' : ''}" data-preset="${esc(preset.id)}">
+      <div class="preset-summary"><div class="presethead"><h3>${esc(preset.name)}</h3>${selected ? '<span class="pill selected">In use</span>' : ''}</div>
+        <div class="presetcount">${rows.length} FFlags${preset.missing ? ` · ${preset.missing} unavailable` : ''}${preset.duplicates ? ` · ${preset.duplicates} duplicates` : ''}</div>
+        <div class="preset-preview">${rows.slice(0, 5).map(row => `<div class="preset-fflag ${warningClass(row)}" title="${esc(row.name)}">${esc(row.name)}</div>`).join('')}${rows.length > 5 ? `<small>+${rows.length - 5} FFlags</small>` : ''}</div>
+      </div>
+      <div class="presetcontrols">${Object.entries(preset.controls).filter(([name]) => name in preset.flags).map(([name, control]) => {
+        let input = '';
+        if (control.type === 'dropdown') input = `<select class="select" data-control="${esc(name)}" aria-label="${esc(control.label || name)}">${Object.entries(control.options || {}).map(([label, value]) => `<option value="${esc(value)}" ${String(value) === String(preset.flags[name]) ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>`;
+        else if (control.type === 'integer') input = `<input class="valueinput" data-control="${esc(name)}" aria-label="${esc(control.label || name)}" value="${esc(preset.flags[name])}" inputmode="numeric">`;
+        return input ? `<label class="controlrow"><span>${esc(control.label || name)}</span>${input}</label>` : '';
+      }).join('')}</div>
+      <div class="preset-actions"><button class="btn ${selected ? '' : 'primary'}" data-apply="${esc(preset.id)}" ${rows.length ? '' : 'disabled'}>${icon(selected ? 'check' : 'plus')}${selected ? 'Apply again' : 'Apply'}</button><button class="btn ghost" data-preset-debloat="${esc(preset.id)}">${icon('bolt')}Debloat</button></div>
+    </article>`;
+  }).join('') || '<div class="empty">No presets</div>'}</div>`;
+}
+
+function settingsPage() {
+  const toggle = (key, label, disabled = false) => `<div class="settingrow"><span>${label}</span><button class="toggle large" role="switch" aria-label="${label}" aria-checked="${app.settings[key]}" data-preference="${key}" ${disabled ? 'disabled' : ''}></button></div>`;
+  return head('Settings') + `<div class="settingsgrid">
+    <section class="card"><div class="cardhead"><h2>Appearance</h2></div><div class="cardbody">${toggle('motion', 'Animations')}${toggle('rpc', 'Discord Presence')}
+      <label class="settingrow"><span>Color theme</span><select class="select" id="theme-select">${[...themeNames, 'custom'].map(theme => `<option value="${theme}" ${app.settings.theme === theme ? 'selected' : ''}>${theme[0].toUpperCase() + theme.slice(1)}</option>`).join('')}</select></label>
+      ${toggle('snow', 'Snowfall')}
+    </div></section>
+    <section class="card"><div class="cardhead"><h2>Updates</h2></div><div class="cardbody">
+      <div class="settingrow"><span>Version</span><span class="mono version">${esc(app.version)}</span></div>
+      ${toggle('auto_update', 'Automatic updates')}
+      <div class="actions">${button('Check updates', 'updates')}<button class="btn primary hidden" id="update-install" data-action="update-install">Update now</button><button class="btn hidden" id="release-open" data-action="release">Open release</button></div><div class="update-label" id="release-status"></div>
+      <div class="hr"></div><div class="actions">${button('Refresh configs', 'configs-refresh')}</div><div class="update-label" id="configs-status"></div>
+    </div></section>
+    <section class="card"><div class="cardhead"><h2>Offsets</h2></div><div class="cardbody">
+      <label class="settingrow"><span>Source</span><select class="select" id="offset-source"><option value="theo" ${app.settings.offset_source === 'theo' ? 'selected' : ''}>theo (default)</option><option value="local" ${app.settings.offset_source === 'local' ? 'selected' : ''}>Local dump</option></select></label>
+      <div class="actions">${button('Dump offsets', 'dump-offsets')}${button('Cancel', 'dump-cancel')}${button('Refresh', 'sync')}</div>
+      <p class="update-label" id="dump-status"></p><p class="update-label">Choose Local dump to use the offsets you saved.</p>
+      <div class="hr"></div>${button('Check FFlags', 'validate')}
+    </div></section>
+    <details class="card customize-card" open><summary class="cardhead"><h2>Customize</h2></summary><div class="cardbody customize-grid">
+      <div id="wallpaper-controls" aria-busy="${app.wallpaperBusy}">
+        <div class="settingrow"><span>Background photo</span><div class="actions"><button class="btn small" data-action="wallpaper-upload" ${app.wallpaperBusy ? 'disabled' : ''}>${icon('upload')}${app.wallpaperBusy ? 'Saving…' : 'Choose image'}</button><button class="btn small ghost" data-action="wallpaper-remove" ${app.wallpaperBusy || !app.settings.wallpaper ? 'disabled' : ''}>Remove</button></div></div>
+        <input type="file" id="wallpaper-file" accept="image/png,image/jpeg,image/webp" hidden>
+        <div class="wallpaper-grid" id="wallpaper-grid"><p class="muted">Loading wallpapers…</p></div>
+      </div>
+      <div class="customize-colors">
+        <div class="settingrow"><span>Menu color</span><div class="colorrow"><input type="color" id="custom-color" value="${menuColor()}" aria-label="Menu color"><input class="input" id="custom-color-hex" value="${menuColor()}" maxlength="7" spellcheck="false" aria-label="Hex color"></div></div>
+        <label class="settingrow"><span>Window opacity</span><div class="opacityrow"><input type="range" id="menu-opacity" min="0.5" max="1" step="0.01" value="${esc(app.settings.menu_opacity ?? 1)}" aria-label="Window opacity"><output id="menu-opacity-value">${Number(app.settings.menu_opacity ?? 1).toFixed(2)}</output></div></label>
+      </div>
+    </div></details>
+    <section class="card"><div class="cardhead"><h2>Windows</h2></div><div class="cardbody">${toggle('tray', 'Minimize to tray')}${toggle('startup', 'Run at startup')}${toggle('stream_proof', 'Stream Proof')}</div></section>
+  </div>`;
+}
+
+async function loadWallpapers(force = false) {
+  if (app.wallpaperBusy) return;
+  if (!force && app.wallpapersLoaded && app.wallpaperFile === app.settings.wallpaper) { renderWallpapers(); return; }
+  if (wallpaperLoad) return wallpaperLoad;
+  const version = wallpaperVersion;
+  wallpaperLoad = (async () => {
+    const result = await api('list_wallpapers');
+    if (version !== wallpaperVersion) return;
+    if (result.ok) setWallpaper(result);
+    else {
+      const grid = document.getElementById('wallpaper-grid');
+      if (grid) grid.innerHTML = `<p class="muted">${esc(result.error || 'Could not load wallpapers')}</p>${button('Retry', 'wallpaper-retry', 'refresh', 'small')}`;
+    }
+  })();
+  try { await wallpaperLoad; } finally { wallpaperLoad = null; }
+}
+
+function setWallpaper(result, name = '') {
+  app.wallpapersLoaded = true;
+  app.wallpaperFile = result.current || '';
+  app.wallpaperUrl = result.url || '';
+  const suggestions = (result.suggestions || []).map(item => ({ ...item, file: item.file || item.id, builtin: true }));
+  const uploads = (result.wallpapers || []).map(item => ({ ...item, builtin: false }));
+  app.wallpaperSuggestions = suggestions;
+  app.wallpaperItems = [...suggestions.map(item => ({ ...item, selected: item.file === app.wallpaperFile })), ...uploads.map(item => ({ ...item, selected: item.selected || item.file === app.wallpaperFile }))];
+  app.settings.wallpaper = app.wallpaperFile;
+  app.settings.wallpaper_name = app.wallpaperFile ? result.name || name || app.wallpaperItems.find(item => item.file === app.wallpaperFile)?.name || app.settings.wallpaper_name : '';
+  applyWallpaper();
+  renderWallpapers();
+}
+
+function applyWallpaper() {
+  const layer = document.getElementById('wallpaper');
+  const image = app.wallpaperUrl ? `url("${app.wallpaperUrl}")` : 'none';
+  document.body.dataset.wallpaper = app.wallpaperUrl ? 'true' : 'false';
+  document.body.style.setProperty('--wallpaper-image', image);
+  if (layer && layer.dataset.file !== app.wallpaperFile) {
+    layer.style.backgroundImage = app.wallpaperUrl ? image : '';
+    layer.dataset.file = app.wallpaperFile;
+  }
+}
+
+function renderWallpapers() {
+  const grid = document.getElementById('wallpaper-grid');
+  if (!grid) return;
+  grid.innerHTML = app.wallpaperItems.length ? app.wallpaperItems.map(item => `<button class="wallpaper-item ${item.selected ? 'selected' : ''}" data-wallpaper="${esc(item.file)}" aria-pressed="${item.selected}" ${app.wallpaperBusy ? 'disabled' : ''}><img src="${item.url}" alt="" loading="lazy" decoding="async"><span>${esc(item.name)}</span>${item.selected ? '<b>✓</b>' : ''}</button>`).join('') : '<p class="muted">No saved wallpapers yet.</p>';
+  updateWallpaperBusy();
+}
+
+function updateWallpaperBusy() {
+  document.getElementById('wallpaper-controls')?.setAttribute('aria-busy', String(app.wallpaperBusy));
+  const upload = document.querySelector('[data-action="wallpaper-upload"]');
+  if (upload) { upload.disabled = app.wallpaperBusy; upload.innerHTML = icon('upload') + (app.wallpaperBusy ? 'Saving…' : 'Choose image'); }
+  const remove = document.querySelector('[data-action="wallpaper-remove"]');
+  if (remove) remove.disabled = app.wallpaperBusy || !app.settings.wallpaper;
+  document.querySelectorAll('[data-wallpaper]').forEach(element => { element.disabled = app.wallpaperBusy; });
+}
+
+async function chooseWallpaper(file) {
+  if (!file || app.wallpaperBusy) return;
+  if (file.size > 4 * 1024 * 1024) { toast('Image is too large', true); return; }
+  app.wallpaperBusy = true;
+  wallpaperVersion++;
+  updateWallpaperBusy();
+  try {
+    const data = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = reader.onabort = () => reject(new Error('Could not read image'));
+      reader.readAsDataURL(file);
+    });
+    const result = await api('import_wallpaper', file.name, data);
+    if (!result.ok) throw new Error(result.error || 'Import failed');
+    setWallpaper(result, file.name);
+    toast('Wallpaper saved');
+  } catch (error) { toast(error.message || 'Import failed', true); }
+  finally {
+    app.wallpaperBusy = false;
+    const input = document.getElementById('wallpaper-file');
+    if (input) input.value = '';
+    updateWallpaperBusy();
+  }
+}
+
+async function pickWallpaper(filename) {
+  if (app.wallpaperBusy) return false;
+  app.wallpaperBusy = true;
+  wallpaperVersion++;
+  updateWallpaperBusy();
+  try {
+    const result = await api('select_wallpaper', filename);
+    if (!result.ok) { toast(result.error || 'Save failed', true); return false; }
+    setWallpaper(result);
+    return true;
+  } finally { app.wallpaperBusy = false; updateWallpaperBusy(); }
+}
+
+let externalView = null;
+const externalTabs = [['visuals', 'Visuals'], ['combat', 'Combat'], ['world', 'World'], ['players', 'Players'], ['explorer', 'Explorer']];
+const externalModel = { settings: window.solaceExternal.settings || {}, schema: window.solaceExternal.schema || [],
+  snapshot: { players: [], explorer: {}, menu_open: true }, tab: 'visuals', pane: 'aim', loaded: false, revision: '' };
+const luaModel = { source: 'print("Hello from Solace")', name: 'script.lua', busy: false, error: '', outputSignature: '',
+  current: { id: '', state: 'idle', output: [] }, worker: null, workerUrl: '', timer: null, outputBytes: 0, requests: new Set() };
+let luaAssetsPromise = null;
+const externalEdits = new Map();
+let externalSaveTimer;
+let externalSaving = false;
+let externalBinding = null;
+
+function syncPreferences() {
+  document.querySelectorAll('[data-preference]').forEach(element => {
+    const key = element.dataset.preference;
+    element.setAttribute('aria-checked', String(app.settings[key] === true));
+  });
+}
+
+function mergePreferences(settings) {
+  app.settings = { ...settings };
+  delete app.settings.synenter;
+  delete app.settings.in_game_ui;
+}
+
+function externalPage() {
+  if (!app.external.enabled) return head('External') + `<div class="empty" id="external-idle" role="status" aria-busy="${app.externalEnabling}">${externalIdleLabel()}</div>`;
+  return head('External', '<span id="external-live-status"></span><span class="muted mono" id="external-live-version"></span><button class="btn" data-external-command="refresh">Refresh offsets</button><button class="btn ghost" data-action="external-disable">Disable</button>') +
+    `<div class="external-tabs" role="tablist" aria-label="External features">${externalTabs.map(([id, title]) => `<button class="filter ${externalModel.tab === id ? 'active' : ''}" role="tab" aria-selected="${externalModel.tab === id}" data-external-tab="${id}">${title}</button>`).join('')}</div><div id="external-body">${externalBody()}</div>`;
+}
+
+function externalIdleLabel() {
+  return app.externalEnabling ? 'Opening External…' : app.external.supported ? 'External is off' : 'External is available on Windows';
+}
+
+function updateExternalIdle() {
+  const idle = document.getElementById('external-idle');
+  if (!idle) return;
+  idle.textContent = externalIdleLabel();
+  idle.setAttribute('aria-busy', String(app.externalEnabling));
+}
+
+function externalValue(field) {
+  const [group, name] = field.split('.');
+  return name ? externalModel.settings[group]?.[name] : externalModel.settings[group];
+}
+
+function externalAssign(field, value) {
+  const [group, name] = field.split('.');
+  if (name) (externalModel.settings[group] ||= {})[name] = value;
+  else externalModel.settings[group] = value;
+}
+
+function externalKeyName(key) {
+  return ({1: 'Left mouse', 2: 'Right mouse', 4: 'Middle mouse', 5: 'Mouse 4', 6: 'Mouse 5', 16: 'Shift', 17: 'Control', 18: 'Alt', 32: 'Space', 45: 'Insert'})[key] || (key >= 48 && key <= 90 ? String.fromCharCode(key) : key >= 112 && key <= 135 ? `F${key - 111}` : `VK ${key}`);
+}
+
+function externalControl(control) {
+  const {field, label, kind} = control;
+  const value = externalValue(field);
+  const attr = `data-external-field="${esc(field)}" aria-label="${esc(label)}"`;
+  let input;
+  if (kind === 'bool') input = `<button class="toggle large" role="switch" aria-checked="${value === true}" ${attr}></button>`;
+  else if (kind === 'choice') input = `<select class="select" ${attr}>${control.choices.map(choice => `<option value="${esc(choice.value)}" ${value === choice.value ? 'selected' : ''}>${esc(choice.label)}</option>`).join('')}</select>`;
+  else if (kind === 'key') input = `<button class="btn small" data-external-key="${esc(field)}">${esc(externalKeyName(value))}</button>`;
+  else if (kind === 'color') input = `<input type="color" ${attr} value="#${(value || [153, 193, 241]).slice(0, 3).map(channel => Math.round(channel).toString(16).padStart(2, '0')).join('')}">`;
+  else input = `<div class="external-number"><input type="range" min="${control.minimum}" max="${control.maximum}" step="${control.step}" value="${value}" ${attr}><input class="input" type="number" min="${control.minimum}" max="${control.maximum}" step="${control.step}" value="${value}" ${attr}></div>`;
+  return `<div class="settingrow"><span>${esc(label)}</span>${input}</div>`;
+}
+
+function externalBody() {
+  if (!externalModel.schema.length) return '<div class="empty">Loading External…</div>';
+  if (externalModel.tab === 'players') return '<section class="card"><div class="cardhead"><h2>Players</h2><div class="actions"><button class="btn small" data-external-command="refresh">Refresh</button><button class="btn small ghost" data-external-reset-ignored>Reset ignored players</button></div></div><div class="cardbody" id="external-players"></div></section>';
+  if (externalModel.tab === 'explorer') return '<section class="card"><div class="cardhead"><h2>Explorer</h2><div class="actions"><button class="btn small" data-external-explore="0">DataModel</button><button class="btn small ghost" data-external-explore="0" data-expanded="false">Collapse all</button><button class="btn small ghost" data-external-command="refresh">Refresh</button></div></div><div class="cardbody"><p class="muted" id="external-explorer-path"></p><div class="external-tree" id="external-tree"></div><p class="muted" id="external-explorer-message"></p></div></section><section class="card" style="margin-top:16px"><div class="cardhead"><h2>Properties</h2></div><div class="cardbody" id="external-properties"></div></section>';
+  const panes = externalModel.tab === 'combat' ? `<div class="external-tabs" role="tablist" aria-label="Combat features">${[['aim','Aim'],['trigger','Trigger']].map(([id, title]) => `<button class="filter ${externalModel.pane === id ? 'active' : ''}" role="tab" aria-selected="${externalModel.pane === id}" data-external-pane="${id}">${title}</button>`).join('')}</div>` : '';
+  const cards = externalModel.schema.filter(group => group.tab === externalModel.tab && (!group.pane || group.pane === externalModel.pane)).map(group => `<section class="card"><div class="cardhead"><h2>${esc(group.title)}</h2></div><div class="cardbody">${group.controls.map(externalControl).join('')}</div></section>`).join('');
+  return panes + `<div class="external-controls">${cards}</div>` + (externalModel.tab === 'world' ? '<div class="actions" style="margin-top:16px"><button class="btn" data-external-reset-world>Reset world settings</button><span class="muted">Space: up / Ctrl: down</span></div>' : '');
+}
+
+function renderExternalBody() {
+  const body = document.getElementById('external-body');
+  if (!body) return;
+  body.innerHTML = externalBody();
+  externalModel.liveSignature = '';
+  updateExternalControls();
+}
+
+function updateExternalControls() {
+  if (app.page !== 'external') return;
+  const snapshot = externalModel.snapshot;
+  const status = document.getElementById('external-live-status');
+  if (status) status.textContent = snapshot.message || 'Waiting for Roblox';
+  const version = document.getElementById('external-live-version');
+  if (version) version.textContent = snapshot.version || app.external.version || '';
+  document.querySelectorAll('[data-external-field]').forEach(element => {
+    const field = element.dataset.externalField;
+    if (element === document.activeElement || externalEdits.has(field)) return;
+    const value = externalValue(field);
+    if (element.getAttribute('role') === 'switch') element.setAttribute('aria-checked', String(value === true));
+    else if (element.type === 'color') element.value = `#${value.slice(0, 3).map(channel => Math.round(channel).toString(16).padStart(2, '0')).join('')}`;
+    else element.value = value;
+  });
+  document.querySelectorAll('[data-external-key]').forEach(element => {
+    if (externalBinding?.field !== element.dataset.externalKey) element.textContent = externalKeyName(externalValue(element.dataset.externalKey));
+  });
+  if (!['players', 'explorer'].includes(externalModel.tab)) return;
+  const signature = JSON.stringify(externalModel.tab === 'players' ? [snapshot.players, snapshot.selected, snapshot.writes, externalModel.settings.ignored] : [snapshot.explorer, snapshot.writes]);
+  if (signature === externalModel.liveSignature || document.activeElement?.matches('[data-external-property]')) return;
+  externalModel.liveSignature = signature;
+  if (externalModel.tab === 'players') {
+    const players = snapshot.players || [];
+    const selected = players.find(player => player.id === snapshot.selected);
+    const rows = players.map(player => `<tr><td><button class="external-player" aria-selected="${player.id === snapshot.selected}" data-external-select="${player.id}">${esc(player.display)}</button></td><td>${esc(player.team_name)}</td><td>${Math.round(player.health || 0)}</td><td>${Math.round(player.distance || 0)}</td></tr>`).join('');
+    const details = selected ? `<div class="hr"></div><p>${esc(selected.display)} · @${esc(selected.name)}</p><p class="muted">Health: ${Math.round(selected.health)}/${Math.round(selected.max_health)} · User ID: ${esc(selected.user_id)}</p><div class="actions"><button class="btn small" data-external-copy="name">Copy username</button><button class="btn small" data-external-copy="user_id">Copy user ID</button><button class="btn small" data-external-ignore="${selected.user_id}" ${selected.user_id ? '' : 'disabled'}>${(externalValue('ignored') || []).includes(selected.user_id) ? 'Unignore player' : 'Ignore player'}</button><button class="btn small" data-external-command="spectate" ${snapshot.writes ? '' : 'disabled'}>Spectate</button><button class="btn small" data-external-command="teleport" ${snapshot.writes ? '' : 'disabled'}>Go to player</button><button class="btn small ghost" data-external-command="restore">Stop spectating</button></div>` : '<p class="muted">Select a player</p>';
+    document.getElementById('external-players').innerHTML = `<div style="overflow:auto;max-height:320px"><table><thead><tr><th>Player</th><th>Team</th><th>Health</th><th>Distance</th></tr></thead><tbody>${rows || '<tr><td colspan="4"><div class="empty">Waiting for Roblox players</div></td></tr>'}</tbody></table></div>${details}`;
+  } else {
+    const explorer = snapshot.explorer || {};
+    document.getElementById('external-explorer-path').textContent = explorer.path || explorer.name || 'Waiting for DataModel';
+    document.getElementById('external-explorer-message').textContent = explorer.message || '';
+    const tree = document.getElementById('external-tree');
+    const scroll = tree.scrollTop;
+    tree.innerHTML = (explorer.items || []).map(item => item.load_more ? `<button class="btn small" data-external-explore="${item.address}" data-more="true">Load more (${item.remaining})</button>` : `<div class="external-object ${item.address === explorer.selected ? 'selected' : ''}" style="padding-left:${Math.min(4096, Math.max(0, item.depth || 0) * 18)}px"><button class="btn small ghost" data-external-explore="${item.address}" data-expanded="${!item.expanded}" ${item.count ? '' : 'disabled'}>${item.expanded ? '−' : '+'}</button><button class="external-player" data-external-inspect="${item.address}" ${item.placeholder ? 'disabled' : ''}>${esc(item.name)}</button><small>${esc(item.class)}</small></div>`).join('') || '<div class="empty">Waiting for DataModel</div>';
+    tree.scrollTop = scroll;
+    document.getElementById('external-properties').innerHTML = (explorer.properties || []).map(property => {
+      const values = Array.isArray(property.value) ? property.value : [property.value];
+      const input = property.readonly ? `<span class="muted">${esc(property.value)}</span>` : `<div class="actions">${values.map((value, index) => `<input class="input" style="width:100px" type="number" step="any" value="${Number(value)}" data-external-property="${esc(property.field)}" data-index="${index}" data-address="${explorer.selected}" aria-label="${esc(property.field)} ${index + 1}" ${snapshot.writes ? '' : 'disabled'}>`).join('')}</div>`;
+      return `<div class="settingrow"><span>${esc(property.field.split('.').pop())}</span>${input}</div>`;
+    }).join('') || '<p class="muted">Select an object</p>';
+  }
+}
+
+function luaPage() {
+  return `<div class="lua-workspace"><section class="card"><div class="cardhead"><h2>Lua VM</h2><div class="actions"><button class="btn small ghost" data-lua-action="open">Open</button><button class="btn small ghost" data-lua-action="save">Save</button></div></div><div class="cardbody"><div class="lua-toolbar" style="margin-bottom:12px"><span class="muted mono" id="lua-name">${esc(luaModel.name)}</span><span class="lua-status" id="lua-status" role="status"></span></div><textarea class="lua-editor" id="lua-source" aria-label="Lua script" spellcheck="false" autocapitalize="off" autocomplete="off" maxlength="65536">${esc(luaModel.source)}</textarea><div class="lua-toolbar" style="margin-top:12px"><div class="actions"><button class="btn primary" data-lua-action="execute">Execute</button><button class="btn" data-lua-action="stop" disabled>Stop</button><button class="btn ghost" data-lua-action="clear">Clear</button></div><span class="muted">Ctrl+Enter to execute</span></div></div></section><section class="card"><div class="cardhead"><h2>Output</h2><button class="btn small ghost" data-lua-action="clear-output">Clear output</button></div><div class="cardbody"><div class="lua-output" id="lua-output" role="log" aria-label="Lua output" aria-live="polite"></div></div></section></div>`;
+}
+
+function luaWorkspacePage() {
+  return head('Lua VM') + luaPage();
+}
+
+function updateLuaControls() {
+  const current = luaModel.current;
+  const state = current.state;
+  const busy = luaModel.busy || ['queued', 'running', 'stopping'].includes(state);
+  const status = document.getElementById('lua-status');
+  if (status) {
+    status.dataset.state = luaModel.error ? 'error' : state;
+    status.textContent = luaModel.error || current.error || ({ idle: 'Ready', queued: 'Queued', running: 'Running', stopping: 'Stopping', completed: 'Completed', cancelled: 'Stopped', error: 'Error' })[state] || state;
+  }
+  document.querySelectorAll('[data-lua-action="execute"]').forEach(button => { button.disabled = busy; });
+  document.querySelectorAll('[data-lua-action="stop"]').forEach(button => { button.disabled = !['queued', 'running'].includes(state); });
+  document.querySelectorAll('[data-lua-action="open"],[data-lua-action="save"]').forEach(button => { button.disabled = luaModel.busy; });
+  const output = document.getElementById('lua-output');
+  if (!output) return;
+  const lines = current.output || [];
+  const signature = JSON.stringify([current.id, lines, current.error]);
+  if (signature !== luaModel.outputSignature || output.dataset.rendered !== 'true') {
+    const bottom = output.scrollHeight - output.scrollTop - output.clientHeight < 20;
+    output.innerHTML = lines.map(line => `<div data-kind="${line.kind === 'error' ? 'error' : line.kind === 'warn' ? 'warn' : 'print'}">${esc(line.text)}</div>`).join('');
+    if (current.error && !lines.some(line => line.kind === 'error' && line.text === current.error)) {
+      const error = document.createElement('div');
+      error.dataset.kind = 'error';
+      error.textContent = current.error;
+      output.appendChild(error);
+    }
+    if (!lines.length && !current.error) output.textContent = 'No output';
+    if (bottom) output.scrollTop = output.scrollHeight;
+    output.dataset.rendered = 'true';
+    luaModel.outputSignature = signature;
+  }
+}
+
+async function runLuaAction(action) {
+  const editor = document.getElementById('lua-source');
+  if (editor) luaModel.source = editor.value;
+  if (action === 'clear') { luaModel.source = ''; if (editor) editor.value = ''; return; }
+  if (action === 'stop') { finishLua('cancelled'); return; }
+  if (action === 'clear-output') { luaModel.current.output = []; luaModel.current.error = ''; luaModel.outputBytes = 0; updateLuaControls(); return; }
+  if (luaModel.busy) return;
+  if (action === 'execute' && ['queued', 'running'].includes(luaModel.current.state)) return;
+  luaModel.busy = true;
+  luaModel.error = '';
+  updateLuaControls();
+  try {
+    if (action === 'open' || action === 'save') {
+      const result = action === 'open' ? await api('load_lua_script') : await api('save_lua_script', luaModel.source, luaModel.name);
+      if (result.cancelled) return;
+      if (!result.ok) { luaModel.error = result.error || 'File operation failed'; return; }
+      if (action === 'open') {
+        luaModel.source = result.source;
+        const currentEditor = document.getElementById('lua-source');
+        if (currentEditor) currentEditor.value = luaModel.source;
+      }
+      luaModel.name = result.name || luaModel.name;
+      const name = document.getElementById('lua-name');
+      if (name) name.textContent = luaModel.name;
+      return;
+    }
+    if (action === 'execute') await startLua();
+  } catch (error) {
+    if (['queued', 'running'].includes(luaModel.current.state)) finishLua('error', error.message || 'Lua action failed');
+    else luaModel.error = error.message || 'Lua action failed';
+  }
+  finally { luaModel.busy = false; updateLuaControls(); }
+}
+
+function finishLua(state, error = '') {
+  const job = luaModel.current.id;
+  const active = ['queued', 'running'].includes(luaModel.current.state);
+  clearTimeout(luaModel.timer);
+  luaModel.timer = null;
+  luaModel.worker?.terminate();
+  luaModel.worker = null;
+  if (luaModel.workerUrl) URL.revokeObjectURL(luaModel.workerUrl);
+  luaModel.workerUrl = '';
+  luaModel.requests.clear();
+  luaModel.current.state = state;
+  luaModel.current.error = String(error).slice(0, 4096);
+  luaModel.busy = false;
+  if (active && job && app.external.running) api('lua_external_call', { job, op: 'release', ref: 0, key: '', args: [] }).catch(() => {});
+  updateLuaControls();
+}
+
+async function luaRpc(message, worker) {
+  if (worker !== luaModel.worker || message.job !== luaModel.current.id || !Number.isInteger(message.request) || message.request < 1 || luaModel.requests.has(message.request)) return;
+  const job = message.job;
+  if (luaModel.requests.size >= 32) {
+    worker.postMessage({ type: 'rpc-result', job, request: message.request, result: { ok: false, error: 'Lua bridge is busy' } });
+    return;
+  }
+  luaModel.requests.add(message.request);
+  try {
+    const result = await api('lua_external_call', { ...message.call, job });
+    if (worker === luaModel.worker && job === luaModel.current.id) worker.postMessage({ type: 'rpc-result', job, request: message.request, result });
+  } catch (error) {
+    if (worker === luaModel.worker && job === luaModel.current.id) worker.postMessage({ type: 'rpc-result', job, request: message.request, result: { ok: false, error: error.message || 'Lua bridge failed' } });
+  } finally { if (job === luaModel.current.id) luaModel.requests.delete(message.request); }
+}
+
+async function startLua() {
+  const source = luaModel.source;
+  if (new TextEncoder().encode(source).length > 65536 || source.includes('\0')) throw new Error('Lua source too large');
+  const job = [...crypto.getRandomValues(new Uint8Array(16))].map(value => value.toString(16).padStart(2, '0')).join('');
+  luaModel.current = { id: job, state: 'queued', output: [] };
+  luaModel.outputBytes = 0;
+  luaModel.timer = setTimeout(() => { if (luaModel.current.id === job) finishLua('error', 'Lua execution timed out'); }, 10000);
+  updateLuaControls();
+  if (!luaAssetsPromise) luaAssetsPromise = api('get_lua_runtime').then(result => {
+    if (!result?.ok) throw new Error(result?.error || 'Luau runtime unavailable');
+    return result;
+  }).catch(error => { luaAssetsPromise = null; throw error; });
+  let assets;
+  try { assets = await luaAssetsPromise; }
+  catch (error) {
+    if (luaModel.current.id !== job || luaModel.current.state !== 'queued') return;
+    throw error;
+  }
+  if (luaModel.current.id !== job || luaModel.current.state !== 'queued') return;
+  if (typeof assets.runtime !== 'string' || typeof assets.worker !== 'string' || typeof assets.bootstrap !== 'string') throw new Error('Invalid Luau runtime');
+  if (assets.runtime.split('var getHeapMax=()=>2147483648').length !== 3) throw new Error('Invalid Luau memory contract');
+  const runtimeExports = 'export { CompileError, Indexable, Luau as InternalLuauWasmModule, LuauState, Mutable };';
+  if (assets.runtime.split(runtimeExports).length !== 2 || !assets.runtime.trimEnd().endsWith(runtimeExports)) throw new Error('Invalid Luau module contract');
+  const runtime = assets.runtime.replaceAll('var getHeapMax=()=>2147483648', 'var getHeapMax=()=>67108864')
+    .replace('assert(!ENVIRONMENT_IS_WORKER,"worker environment detected but not enabled at build time (add `worker` to `-sENVIRONMENT` to enable)");', '')
+    .replaceAll('import.meta.url', 'self.location.href').replace(runtimeExports, '');
+  const prelude = "const startupMessages=[];const collectStartup=event=>{if(startupMessages.length<64)startupMessages.push(event.data);};self.addEventListener('message',collectStartup);(async()=>{\n";
+  const epilogue = "\nself.removeEventListener('message',collectStartup);for(const data of startupMessages)self.dispatchEvent(new MessageEvent('message',{data}));startupMessages.length=0;})().catch(error=>self.postMessage({type:'error',job:"
+    + JSON.stringify(job) + ",error:String(error?.message||error||'Lua worker failed').slice(0,4096)}));";
+  luaModel.workerUrl = URL.createObjectURL(new Blob([prelude, runtime, '\n', assets.worker, epilogue], { type: 'text/javascript' }));
+  const worker = new Worker(luaModel.workerUrl, { name: 'Solace Lua VM' });
+  luaModel.worker = worker;
+  luaModel.current.state = 'running';
+  worker.onmessage = event => {
+    const message = event.data;
+    if (worker !== luaModel.worker || message?.job !== job) return;
+    if (message.type === 'output') {
+      if (typeof message.text !== 'string') return finishLua('error', 'Invalid Lua output');
+      const bytes = new TextEncoder().encode(message.text).length;
+      if (bytes > 4096 || luaModel.outputBytes + bytes > 65536 || luaModel.current.output.length >= 256) return finishLua('error', 'Lua output limit reached');
+      luaModel.outputBytes += bytes;
+      luaModel.current.output.push({ kind: message.kind === 'warn' ? 'warn' : 'print', text: message.text });
+      updateLuaControls();
+    } else if (message.type === 'complete') finishLua('completed');
+    else if (message.type === 'error') finishLua('error', message.error || 'Lua execution failed');
+    else if (message.type === 'rpc') luaRpc(message, worker);
+  };
+  worker.onerror = event => { event.preventDefault(); if (worker === luaModel.worker) finishLua('error', event.message || 'Lua worker failed'); };
+  worker.onmessageerror = () => { if (worker === luaModel.worker) finishLua('error', 'Invalid Lua worker message'); };
+  worker.postMessage({ type: 'run', job, source, bootstrap: assets.bootstrap });
+  updateLuaControls();
+}
+
+window.addEventListener('beforeunload', () => { if (luaModel.worker || luaModel.timer) finishLua('cancelled'); });
+
+function queueExternalSetting(field, value) {
+  externalAssign(field, value);
+  externalEdits.set(field, value);
+  clearTimeout(externalSaveTimer);
+  externalSaveTimer = setTimeout(flushExternalSettings, 150);
+}
+
+function changeExternalInput(element) {
+  const field = element.dataset.externalField;
+  const descriptor = externalModel.schema.flatMap(group => group.controls).find(item => item.field === field);
+  if (!descriptor) return;
+  let value = element.value;
+  if (descriptor.kind === 'number') {
+    if (value === '' || !Number.isFinite(Number(value))) return;
+    value = Math.max(descriptor.minimum, Math.min(descriptor.maximum, Number(value)));
+    if (descriptor.step === 1) value = Math.round(value);
+  } else if (descriptor.kind === 'color') value = [parseInt(value.slice(1, 3), 16), parseInt(value.slice(3, 5), 16), parseInt(value.slice(5, 7), 16), externalValue(field)?.[3] ?? 240];
+  queueExternalSetting(field, value);
+  document.querySelectorAll('[data-external-field]').forEach(input => {
+    if (input !== element && input.dataset.externalField === field) input.value = value;
+  });
+}
+
+document.addEventListener('keydown', event => {
+  if (!externalBinding) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  const binding = externalBinding;
+  externalBinding = null;
+  if (event.key !== 'Escape' && event.keyCode > 0 && event.keyCode < 256) queueExternalSetting(binding.field, event.keyCode);
+  binding.element.textContent = externalKeyName(externalValue(binding.field));
+}, true);
+
+document.addEventListener('pointerdown', event => {
+  if (!externalBinding || event.target.closest('[data-external-key]')) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  const binding = externalBinding;
+  externalBinding = null;
+  const key = [1, 4, 2, 5, 6][event.button];
+  if (key) queueExternalSetting(binding.field, key);
+  binding.element.textContent = externalKeyName(externalValue(binding.field));
+}, true);
+
+async function flushExternalSettings() {
+  if (externalSaving) return;
+  externalSaving = true;
+  try {
+    while (externalEdits.size) {
+      const [field, value] = externalEdits.entries().next().value;
+      const result = await api('set_external_setting', field, value);
+      if (externalEdits.get(field) === value) externalEdits.delete(field);
+      externalModel.revision = '';
+      if (result.ok) {
+        externalModel.settings = result.settings;
+        for (const [key, pending] of externalEdits) externalAssign(key, pending);
+      } else toast(result.error || 'Could not save External setting', true);
+    }
+  } finally {
+    externalSaving = false;
+    updateExternalControls();
+  }
+}
+
+async function runExternalCommand(action, values = {}) {
+  const result = await api('external_command', action, values);
+  if (!result.ok) toast(result.error || 'External action failed', true);
+  externalModel.revision = '';
+  return result;
+}
+
+function stopExternalView() {
+  const view = externalView;
+  externalView = null;
+  if (!view) return;
+  clearTimeout(view.timer);
+  api('get_external_view', externalModel.revision, false);
+  externalBinding = null;
+}
+
+function startExternalView() {
+  if (externalView || !app.external.enabled || !document.getElementById('external-body') || !app.windowActive || document.hidden) return;
+  const view = { timer: null };
+  externalView = view;
+  const refresh = async () => {
+    if (externalView !== view) return;
+    try {
+      const result = await api('get_external_view', externalModel.revision, true);
+      if (externalView !== view || !result?.ok) return;
+      if (result.data) {
+        const first = !externalModel.loaded;
+        Object.assign(externalModel, result.data, {loaded: true});
+        for (const [field, value] of externalEdits) externalAssign(field, value);
+        if (first) renderExternalBody();
+        else updateExternalControls();
+      }
+      externalModel.revision = result.revision || '';
+    } finally {
+      if (externalView === view) view.timer = setTimeout(refresh, ['players', 'explorer'].includes(externalModel.tab) ? 500 : 1000);
+    }
+  };
+  refresh();
+}
+
+function globalSettingsPage() {
+  const data = app.globalSettings;
+  const query = data.query.trim().toLowerCase();
+  const items = data.items.filter(item => !query || `${item.owner} ${item.name} ${item.type} ${item.value}`.toLowerCase().includes(query));
+  const toolbar = button('Refresh', 'global-refresh', 'refresh') + button('Add value', 'global-add', 'plus', 'primary');
+  const emptyRow = value => `<tr><td colspan="5"><div class="empty">${value}</div></td></tr>`;
+  const body = !data.loaded ? emptyRow('Loading GlobalSettings') : data.error ? emptyRow(`<h3>${esc(data.error)}</h3><span class="muted">${esc(data.path)}</span>`) : items.map(item => `<tr>
+    <td><div class="global-cell" title="${esc(item.owner)}">${esc(item.owner)}</div></td>
+    <td><div class="global-cell mono" title="${esc(item.name)}">${esc(item.name)}</div></td>
+    <td><span class="muted mono">${esc(item.type)}</span></td>
+    <td><input class="valueinput" data-global-value data-global-owner="${esc(item.owner)}" data-global-name="${esc(item.name)}" data-global-type="${esc(item.type)}" value="${esc(item.value)}" spellcheck="false"></td>
+    <td><button class="iconbutton danger" data-global-delete data-global-owner="${esc(item.owner)}" data-global-name="${esc(item.name)}" aria-label="Delete ${esc(item.name)}">${icon('trash')}</button></td>
+  </tr>`).join('') || emptyRow('No settings found');
+  return head('GlobalSettings', toolbar, data.items.length) + `<div class="global-wrap"><div class="global-meta"><span>${esc(data.path || 'Roblox GlobalSettings')}</span><label class="search">${icon('search')}<input id="global-search" type="search" placeholder="Search settings" value="${esc(data.query)}"></label></div>
+    <section class="tablepanel global-table"><div class="tablewrap"><table aria-label="GlobalSettings"><thead><tr><th>Owner</th><th>Name</th><th>Type</th><th>Value</th><th></th></tr></thead><tbody>${body}</tbody></table></div></section></div>`;
+}
+
+async function refreshGlobalSettings() {
+  const result = await api('get_global_settings');
+  if (result.ok) Object.assign(app.globalSettings, result, { loaded: true });
+  else Object.assign(app.globalSettings, { loaded: true, exists: false, error: result.error || 'GlobalSettings unavailable', items: [] });
+  if (app.page === 'global-settings') render();
+}
+
+function addGlobalSettingModal() {
+  const data = app.globalSettings;
+  const owners = data.owners.length ? data.owners : ['UserGameSettings'];
+  showModal('Add GlobalSettings value', `<div class="formfield"><label for="global-owner">Owner</label><select class="input" id="global-owner">${owners.map(owner => `<option value="${esc(owner)}">${esc(owner)}</option>`).join('')}</select></div><div class="formfield"><label for="global-name">Name</label><input class="input mono" id="global-name" maxlength="128" spellcheck="false"></div><div class="formfield"><label for="global-type">Type</label><select class="input" id="global-type">${data.types.map(type => `<option value="${esc(type)}">${esc(type)}</option>`).join('')}</select></div><div class="formfield"><label for="global-value">Value</label><input class="input mono" id="global-value" spellcheck="false"></div>`, async () => {
+    const result = await api('set_global_setting', document.getElementById('global-owner').value, document.getElementById('global-name').value, document.getElementById('global-type').value, document.getElementById('global-value').value, true);
+    if (result.ok) Object.assign(app.globalSettings, result, { loaded: true });
+    return result;
+  }, 'Add');
+}
+
+function deleteGlobalSetting(owner, name) {
+  showModal('Delete setting?', `<span class="mono">${esc(owner)} · ${esc(name)}</span>`, async () => {
+    const result = await api('delete_global_setting', owner, name);
+    if (result.ok) Object.assign(app.globalSettings, result, { loaded: true });
+    return result;
+  }, 'Delete', false, true);
+}
+
+function communityPage() {
+  return head('Community FFlags', button('Refresh packs', 'configs-refresh', 'refresh'), app.community.length) + `<div class="presetgrid">${app.community.map(pack => `<article class="presetcard community-card">
+    <div class="preset-summary"><div class="presethead"><h3>${esc(pack.name)}</h3><span class="pill">${pack.rows.length} FFlags</span></div>
+      <div class="preset-preview">${pack.rows.slice(0, 5).map(row => `<div class="preset-fflag ${warningClass(row)}" title="${esc(row.name)}">${esc(row.name)}</div>`).join('')}${pack.rows.length > 5 ? `<small>+${pack.rows.length - 5} FFlags</small>` : ''}</div>
+    </div><div class="preset-actions"><button class="btn primary" data-community="${esc(pack.id)}">Apply pack</button></div></article>`).join('')}</div><p class="update-label" id="configs-status"></p>`;
+}
+
+async function refreshCommunity() {
+  const result = await api('get_community');
+  if (!result.ok) return;
+  app.community = result.items;
+  app.presetRevision = result.revision;
+  app.libraryCatalogRevision = result.catalog_revision;
+  if (app.page === 'community') render();
+}
+
+function updateJobs() {
+  const dump = document.getElementById('dump-status');
+  if (dump) {
+    dump.textContent = (app.dump.message || 'Ready') + (app.dump.count ? ` · ${app.dump.count} offsets` : '');
+    dump.title = app.dump.path || '';
+    document.querySelector('[data-action="dump-offsets"]').disabled = app.dump.state === 'running';
+    document.querySelector('[data-action="dump-cancel"]').disabled = app.dump.state !== 'running';
+  }
+  const configs = document.getElementById('configs-status');
+  if (configs) configs.textContent = ({ github: 'Your preset packs are up to date', loading: 'Refreshing preset packs…', offline: 'Using your saved preset packs', bundled: 'Preset packs are ready' })[app.configs.state] || '';
+  const external = document.getElementById('external-status');
+  if (external) {
+    const labels = { waiting: 'Waiting for Roblox', offsets: 'Resolving Roblox offsets', loading: 'Waiting for Roblox data', paused: 'Switch back to Roblox', mismatch: 'Roblox version unavailable', error: 'External needs attention' };
+    external.textContent = !app.external.supported ? 'External is available on Windows' : !app.external.enabled ? 'External is off' : app.external.state === 'ready' ? `Players: ${app.external.players || 0}` : app.external.message || labels[app.external.state] || (app.external.running ? 'External is on' : 'Opening External…');
+    external.title = [app.external.version, app.external.path].filter(Boolean).join('\n');
+  }
+}
+
+async function updateStartup() {
+  if (app.ready) return;
+  const startup = app.startupState;
+  const screen = document.getElementById('startup-screen');
+  const shell = document.getElementById('workspace-shell');
+  if (startup.state === 'ready') {
+    if (app.opening) return;
+    app.opening = true;
+    try {
+      render();
+      document.body.classList.remove('starting');
+      screen.hidden = true;
+      shell.hidden = false;
+      if (!document.hidden) await new Promise(resolve => {
+        const timer = setTimeout(resolve, 50);
+        requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(timer); resolve(); }));
+      });
+      const result = await api('show_main_window');
+      if (!result?.ok) throw new Error('Window is not ready');
+      app.ready = true;
+      clearTimeout(startupTimer);
+      shell.inert = false;
+      shell.removeAttribute('inert');
+      shell.setAttribute('aria-hidden', 'false');
+      document.getElementById('desktop').setAttribute('aria-busy', 'false');
+      updateEffects();
+      updateRelease();
+      if (screen.contains(document.activeElement)) document.querySelector('.navbtn.active')?.focus();
+    } catch {
+      app.ready = false;
+      document.body.classList.add('starting');
+      screen.hidden = false;
+      shell.hidden = true;
+      shell.inert = true;
+      shell.setAttribute('aria-hidden', 'true');
+      document.getElementById('desktop').setAttribute('aria-busy', 'true');
+      document.getElementById('startup-message').textContent = 'Opening Solace...';
+    } finally { app.opening = false; }
+    return;
+  }
+  document.body.classList.add('starting');
+  const update = app.update;
+  const busy = ['downloading', 'preparing', 'restarting'].includes(update.state);
+  const choice = startup.state === 'update_available';
+  const failed = startup.state === 'update_failed';
+  const retry = app.startupDelayed && startup.state === 'connecting';
+  const canContinue = (failed || choice || app.startupDelayed) && !busy && !retry;
+  const message = failed ? 'Update Check Failed!' : (busy ? updateNames[update.state] : choice ? updateNames[update.state] || startup.message : startup.message || 'Loading').replace(/[.!…]+$/, '') + '...';
+  const label = document.getElementById('startup-message');
+  if (label.textContent !== message) label.textContent = message;
+  const progress = document.getElementById('startup-progress');
+  progress.hidden = failed || choice && !busy;
+  progress.setAttribute('aria-label', message);
+  const completed = Number(startup.completed) || 0, total = Number(startup.total) || 4;
+  progress.style.setProperty('--startup-fill', Math.max(8, Math.min(100, Math.round(completed / total * 100))) + '%');
+  progress.dataset.indeterminate = String(busy || startup.state === 'connecting' && !retry);
+  const countdown = document.getElementById('startup-countdown');
+  countdown.hidden = !failed;
+  countdown.textContent = failed ? `Will continue in ${Math.max(0, Math.ceil(startup.remaining ?? 5))}s` : '';
+  const details = busy && update.state === 'downloading' && update.size ? `${Math.min(100, Math.floor((update.received || 0) * 100 / update.size))}% · Solace.exe.zip` :
+    choice ? update.error || `${update.latest || ''} · Solace.exe.zip` :
+    app.startupDelayed ? 'Taking longer than expected' : '';
+  const detail = document.getElementById('startup-detail');
+  detail.hidden = !details || failed;
+  if (detail.textContent !== details) detail.textContent = details;
+  document.getElementById('startup-actions').classList.toggle('hidden', !failed && !choice && !app.startupDelayed);
+  document.getElementById('startup-update').classList.toggle('hidden', !choice || !app.capabilities.auto_update || update.state !== 'available' || update.asset !== 'Solace.exe.zip' || !update.download);
+  document.getElementById('startup-check').classList.toggle('hidden', !choice || busy || update.state === 'available');
+  document.getElementById('startup-check').disabled = update.state === 'checking';
+  document.getElementById('startup-continue').classList.toggle('hidden', !canContinue);
+  document.getElementById('startup-retry').classList.toggle('hidden', !retry);
+}
+
+function updateRelease() {
+  const element = document.getElementById('release-status');
+  const update = app.update;
+  const busy = ['downloading', 'preparing', 'restarting'].includes(update.state);
+  const progress = update.state === 'downloading' && update.size ? ` ${Math.min(100, Math.floor((update.received || 0) * 100 / update.size))}%` : '';
+  if (element) {
+    element.textContent = (update.error || updateNames[update.state] || '') + progress + (update.latest ? ` · ${update.latest}` : '');
+    const install = document.getElementById('update-install');
+    install.classList.toggle('hidden', !app.capabilities.auto_update || update.state !== 'available' || update.asset !== 'Solace.exe.zip' || !update.download);
+    install.disabled = busy;
+    document.getElementById('release-open').classList.toggle('hidden', !update.url || busy);
+  }
+  document.querySelectorAll('[data-action="updates"]').forEach(button => { button.disabled = busy || update.state === 'checking'; });
+  updatePanel();
+}
+
+function updatePanel() {
+  const update = app.update;
+  const busy = ['downloading', 'preparing', 'restarting'].includes(update.state);
+  const failed = ['error', 'missing_asset'].includes(update.state) && !!update.latest;
+  const available = update.state === 'available';
+  const visible = available || busy || failed;
+  const key = `${update.latest || update.download || 'release'}:${busy ? 'installing' : update.state}`;
+  if (visible && app.updateSeen !== key) { app.updateSeen = key; app.updateDismissed = ''; }
+  const panel = document.getElementById('update-panel');
+  const chip = document.getElementById('update-chip');
+  panel.hidden = !app.ready || !visible || app.updateDismissed === key;
+  chip.hidden = !app.ready || !visible;
+  chip.setAttribute('aria-expanded', String(!panel.hidden));
+  if (panel.hidden && panel.contains(document.activeElement)) {
+    if (!chip.hidden) chip.focus();
+    else document.querySelector(app.ready ? '.navbtn.active' : '#startup-continue')?.focus();
+  }
+  if (!visible) return;
+  panel.dataset.state = update.state;
+  const versionLabel = value => {
+    const clean = String(value || '').replace(/^(?:release[-_]?|v)/i, '');
+    return clean ? 'v' + clean.replace(/^(\d+\.\d+)\.0$/, '$1') : '';
+  };
+  const latest = versionLabel(update.latest);
+  const percent = update.size > 0 ? Math.max(0, Math.min(100, Math.floor((update.received || 0) * 100 / update.size))) : null;
+  document.getElementById('update-chip-label').textContent = update.state === 'downloading' ? `Updating${percent === null ? '…' : ` · ${percent}%`}` : busy ? updateNames[update.state] : failed ? 'Update needs attention' : `Update ${latest}`;
+  document.getElementById('update-panel-title').textContent = ({ available: 'New version ready', downloading: 'Getting your update', preparing: 'Almost ready', restarting: 'Restarting Solace', error: 'Update interrupted', missing_asset: 'Package unavailable' })[update.state] || 'Solace update';
+  document.getElementById('update-emblem').innerHTML = icon(failed ? 'flag' : update.state === 'restarting' ? 'check' : busy ? 'refresh' : 'download');
+  document.getElementById('update-from').textContent = versionLabel(update.current || app.version);
+  document.getElementById('update-to').textContent = latest || 'Latest release';
+  document.getElementById('update-mode').textContent = app.settings.auto_update ? 'Automatic' : 'Manual';
+  const descriptions = {
+    available: app.capabilities.auto_update ? 'A new release is ready. Your settings and presets stay in place.' : 'Open the release to download the Windows application.',
+    downloading: 'Downloading Solace.exe.zip beside your application. Keep Solace open.',
+    preparing: 'Preparing the verified ZIP for a safe replacement.',
+    restarting: 'Solace will reopen from the same location. Your settings are kept.',
+    error: 'Your application was not replaced. Try again or open the release.',
+    missing_asset: 'This release is missing Solace.exe.zip. The current application is unchanged.',
+  };
+  document.getElementById('update-description').textContent = descriptions[update.state] || '';
+  document.getElementById('update-meter').hidden = !busy;
+  document.getElementById('update-track').hidden = !busy;
+  const meter = document.getElementById('update-progress');
+  if (update.state === 'downloading' && percent !== null) meter.value = percent;
+  else if (update.state === 'restarting') meter.value = 100;
+  else meter.removeAttribute('value');
+  meter.setAttribute('aria-valuetext', update.state === 'downloading' && percent !== null ? `${percent}% downloaded` : updateNames[update.state] || '');
+  document.getElementById('update-progress-text').textContent = update.state === 'downloading' ? percent === null ? 'Connecting…' : `${percent}%` : updateNames[update.state] || '';
+  const bytes = value => `${(Math.max(0, value || 0) / 1048576).toFixed(1)} MB`;
+  document.getElementById('update-bytes').textContent = update.state === 'downloading' && update.size ? `${bytes(Math.min(update.received || 0, update.size))} / ${bytes(update.size)}` : 'Solace.exe.zip';
+  const stage = ['downloading', 'preparing', 'restarting'].indexOf(update.state);
+  document.querySelectorAll('[data-update-step]').forEach(step => { const index = Number(step.dataset.updateStep); step.dataset.status = index < stage ? 'done' : index === stage ? 'active' : 'pending'; });
+  const error = document.getElementById('update-error');
+  error.hidden = !failed;
+  error.textContent = failed ? update.error || updateNames[update.state] : '';
+  document.getElementById('update-panel-install').hidden = !available || !app.capabilities.auto_update || update.asset !== 'Solace.exe.zip' || !update.download;
+  document.getElementById('update-panel-install').disabled = busy;
+  document.getElementById('update-panel-check').hidden = !failed;
+  document.getElementById('update-panel-release').hidden = !update.url || busy;
+  document.getElementById('update-keep-open').hidden = !busy;
+}
+
+function creditsPage() {
+  return head('Credits') + `<div class="credits-grid"><section class="card"><div class="cardhead">${icon('heart')}<h2>Contributors</h2></div><div class="cardbody" style="padding-top:0;padding-bottom:0">
+    <div class="credit"><div><strong>offp001</strong><small>Main App</small></div></div>
+    </div></section><section class="card about"><img src="${document.querySelector('.titlelogo').src}" alt="Solace logo"><h2>Solace</h2><span class="version">${esc(app.version)}</span>${button('Discord', 'discord', 'discord')}</section></div>`;
+}
+
+function logsPage() {
+  return head('Console', button('Copy', 'copy-logs', 'code') + button('Clear', 'clear-logs', 'trash')) + '<section class="card"><div class="logview" id="logview" role="log" aria-label="Console output" aria-live="polite"></div></section>';
+}
+
+function logCaption(text) {
+  return text.replace(/^\[[^\]]+\]\s*/, '');
+}
+
+function renderLogs() {
+  const view = document.getElementById('logview');
+  if (!view) return;
+  const bottom = view.scrollHeight - view.scrollTop - view.clientHeight < 35;
+  view.innerHTML = app.logs.length ? app.logs.map(entry => `<div class="logline"><span class="logtime">${esc(entry.time)}</span><span class="logtext ${entry.text.startsWith('[!]') ? 'bad' : entry.text.startsWith('[+]') ? 'good' : ''}">${esc(logCaption(entry.text))}</span></div>`).join('') : '<span class="muted">Console is empty</span>';
+  if (bottom) view.scrollTop = view.scrollHeight;
+}
+
+function showModal(title, body, confirm, label = 'Save', wide = false, danger = false, cancelLabel = 'Cancel', cleanup = null) {
+  app.modalCleanup?.();
+  app.returnFocus = document.activeElement;
+  app.modal = confirm;
+  app.modalCleanup = cleanup;
+  const modal = document.getElementById('modal');
+  modal.className = 'modal' + (wide ? ' wide' : '');
+  modal.removeAttribute('aria-describedby');
+  modal.innerHTML = `<div class="modalhead"><h2 id="modal-title">${title}</h2><button class="iconbutton" data-action="modal-close" aria-label="Close">${icon('close')}</button></div><div class="modalbody">${body}<div class="formerror" id="modal-error" role="alert"></div></div><div class="modalfoot">${button(cancelLabel, 'modal-close')}${button(label, 'modal-save', danger ? 'trash' : 'check', danger ? 'danger' : 'primary')}</div>`;
+  document.getElementById('modal-back').classList.remove('hidden');
+  setTimeout(() => {
+    if (app.modal !== confirm) return;
+    const target = modal.querySelector('input,textarea,button[data-action="modal-save"]');
+    if (target && !target.disabled) target.focus();
+  }, 20);
+}
+
+function closeModal() {
+  document.getElementById('modal-back').classList.add('hidden');
+  const cleanup = app.modalCleanup;
+  app.modalCleanup = null;
+  cleanup?.();
+  app.modal = null;
+  app.draft = null;
+  draftSerial++;
+  clearTimeout(draftTimer);
+  app.returnFocus?.focus();
+}
+
+async function saveModal() {
+  if (!app.modal) return;
+  const confirm = app.modal;
+  const element = document.querySelector('[data-action="modal-save"]');
+  if (!element || element.disabled) return;
+  element.disabled = true;
+  try {
+    const result = await confirm();
+    if (app.modal !== confirm) return;
+    if (result?.ok) { closeModal(); await poll(true); if (app.page === 'global-settings') render(); }
+    else if (result?.error) document.getElementById('modal-error').textContent = result.error;
+  } catch { if (app.modal === confirm) draftError('Operation failed'); }
+  finally { if (app.externalAck) updateExternalAck(); else element.disabled = false; }
+}
+
+function addModal() {
+  showModal('Add FFlag', `<div class="formfield"><label for="new-name">FFlag name</label><input class="input mono" id="new-name" placeholder="DFInt…" spellcheck="false" maxlength="160"></div><div class="formfield"><label for="new-value">Value</label><input class="input mono" id="new-value" placeholder="Value" spellcheck="false"></div>`, () => api('add_flag', document.getElementById('new-name').value, document.getElementById('new-value').value), 'Add');
+}
+
+async function rawModal() {
+  const result = await api('get_raw_flags');
+  if (!result.ok) return toast(result.error, true);
+  showModal('FFlag JSON', `<textarea class="raweditor" id="raw-editor" aria-label="FFlag JSON" spellcheck="false">${esc(result.content)}</textarea>`, () => api('set_raw_flags', document.getElementById('raw-editor').value), 'Save', true);
+}
+
+async function refreshPresets() {
+  const result = await api('get_presets');
+  if (!result.ok) return;
+  app.presets = result.items;
+  app.presetRevision = result.revision;
+  app.libraryCatalogRevision = result.catalog_revision;
+  if (app.page === 'presets' || app.page === 'scc') render();
+}
+
+function draftContent() {
+  return app.draft.mode === 'json' ? document.getElementById('preset-json').value : JSON.stringify(app.draft.rows);
+}
+
+function draftError(message = '') {
+  const element = document.getElementById('modal-error');
+  if (element) element.textContent = message;
+}
+
+function renderDraftEditor() {
+  const draft = app.draft, editor = document.getElementById('preset-editor');
+  if (!draft || !editor) return;
+  if (draft.mode === 'rows' && draft.rows.length > DRAFT_ROW_LIMIT) {
+    draft.mode = 'json';
+    draft.json = JSON.stringify(draft.rows, null, 2);
+  }
+  document.querySelectorAll('[data-draft-mode]').forEach(button => button.classList.toggle('active', button.dataset.draftMode === draft.mode));
+  if (draft.mode === 'json') {
+    editor.innerHTML = `<textarea class="raweditor" id="preset-json" aria-label="Preset JSON" spellcheck="false">${esc(draft.json)}</textarea>`;
+    return;
+  }
+  editor.innerHTML = `<div class="draft-add"><input class="input mono" id="draft-new-name" aria-label="New FFlag name" placeholder="FFlag name" maxlength="160"><input class="input mono" id="draft-new-value" aria-label="New FFlag value" placeholder="Value">${button('Add', 'draft-add', 'plus')}</div>
+    <div class="draft-list">${draft.rows.map((row, index) => `<div class="draft-row ${warningClass(row)}" data-draft-row="${row.id}"><input class="input mono" data-draft-index="${index}" data-draft-field="name" aria-label="FFlag name ${index + 1}" value="${esc(row.name)}"><input class="input mono" data-draft-index="${index}" data-draft-field="value" aria-label="FFlag value ${index + 1}" value="${esc(row.value)}"><button class="iconbutton danger" data-draft-delete="${index}" aria-label="Delete FFlag ${index + 1}">${icon('trash')}</button></div>`).join('') || '<div class="empty"><h3>No FFlags</h3></div>'}</div><div class="draft-count">${draft.rows.length} FFlags</div>`;
+}
+
+async function validateDraft() {
+  if (!app.draft) return;
+  if (draftValidation) { draftValidationPending = true; return draftValidation; }
+  const draft = app.draft, serial = ++draftSerial;
+  draftValidation = (async () => {
+    const result = await api('inspect_flags', draftContent());
+    if (serial !== draftSerial || app.draft !== draft) return;
+    if (!result.ok) return draftError(result.error);
+    draftError();
+    if (draft.mode === 'rows') {
+      draft.rows = result.rows;
+      const rows = new Map(result.rows.map(row => [row.id, row]));
+      document.querySelectorAll('[data-draft-row]').forEach(element => {
+        const row = rows.get(element.dataset.draftRow);
+        element.className = 'draft-row ' + (row ? warningClass(row) : '');
+      });
+    }
+  })();
+  try { await draftValidation; }
+  finally {
+    draftValidation = null;
+    if (draftValidationPending) {
+      draftValidationPending = false;
+      if (app.draft) { clearTimeout(draftTimer); draftTimer = setTimeout(validateDraft, 0); }
+    }
+  }
+}
+
+async function setDraftMode(mode) {
+  if (!app.draft || app.draft.mode === mode) return;
+  const draft = app.draft, serial = ++draftSerial;
+  const content = draftContent();
+  if (mode === 'rows') {
+    const result = await api('inspect_flags', content);
+    if (app.draft !== draft || serial !== draftSerial) return;
+    if (!result.ok) return draftError(result.error);
+    if (result.rows.length > DRAFT_ROW_LIMIT) return draftError(`Use JSON for more than ${DRAFT_ROW_LIMIT} FFlags`);
+    app.draft.rows = result.rows;
+  } else app.draft.json = JSON.stringify(app.draft.rows.map(row => ({ name: row.name, value: row.value, enabled: row.enabled })), null, 2);
+  app.draft.mode = mode;
+  draftSerial++;
+  draftError();
+  renderDraftEditor();
+}
+
+async function addDraftRow() {
+  const draft = app.draft, serial = ++draftSerial;
+  if (!draft || draft.mode !== 'rows') return;
+  if (draft.rows.length >= DRAFT_ROW_LIMIT) return draftError(`Use JSON for more than ${DRAFT_ROW_LIMIT} FFlags`);
+  const name = document.getElementById('draft-new-name').value;
+  const value = document.getElementById('draft-new-value').value;
+  const result = await api('inspect_flags', JSON.stringify([...app.draft.rows, { name, value }]));
+  if (app.draft !== draft || serial !== draftSerial) return;
+  if (!result.ok) return draftError(result.error);
+  app.draft.rows = result.rows;
+  draftSerial++;
+  draftError();
+  renderDraftEditor();
+  document.getElementById('draft-new-name').focus();
+}
+
+async function debloatDraft() {
+  const draft = app.draft, serial = ++draftSerial;
+  if (!draft) return;
+  const result = await api('debloat_draft', draftContent());
+  if (app.draft !== draft || serial !== draftSerial) return;
+  if (!result.ok) return draftError(result.error);
+  app.draft.rows = result.rows;
+  app.draft.json = JSON.stringify(result.rows.map(row => ({ name: row.name, value: row.value, enabled: row.enabled })), null, 2);
+  draftSerial++;
+  draftError();
+  renderDraftEditor();
+  toast(`Removed ${result.removed} FFlags`);
+}
+
+function newPresetModal() {
+  app.draft = { rows: [], mode: 'rows', json: '{}' };
+  showModal('New preset', `<div class="formfield"><label for="preset-name">Preset name</label><input class="input" id="preset-name" placeholder="Preset name" maxlength="60"></div><div class="draft-toolbar"><div class="actions"><button class="filter active" data-draft-mode="rows">FFlags</button><button class="filter" data-draft-mode="json">JSON</button></div><div class="actions">${button('Import JSON', 'preset-import', 'upload', 'small ghost')}${button('Debloat', 'draft-debloat', 'bolt', 'small ghost')}</div></div><div id="preset-editor"></div>`, async () => {
+    const result = await api('save_preset', document.getElementById('preset-name').value, draftContent());
+    if (result.ok) { await refreshPresets(); toast('Preset saved'); }
+    return result;
+  }, 'Save preset', true);
+  document.getElementById('modal').classList.add('preset-modal');
+  renderDraftEditor();
+}
+
+async function importPresetJson() {
+  const draft = app.draft;
+  if (!draft) return;
+  const result = await api('load_preset_json');
+  if (app.draft !== draft || result.cancelled) return;
+  if (!result.ok) return draftError(result.error || 'Import failed');
+  draft.rows = result.rows;
+  draft.json = result.content;
+  draft.mode = result.rows.length > DRAFT_ROW_LIMIT ? 'json' : 'rows';
+  const name = document.getElementById('preset-name');
+  if (name && !name.value) name.value = result.name.replace(/\.json$/i, '').slice(0, 60);
+  draftSerial++;
+  draftError();
+  renderDraftEditor();
+  toast('Preset JSON imported');
+}
+
+async function poll(force = false) {
+  if (app.polling) { await app.polling; if (force) return poll(); return; }
+  if (!window.pywebview?.api) return;
+  app.polling = (async () => {
+    try {
+      const data = await api('get_state', app.logId, app.revision, app.catalogRevision, app.status.revision ?? -1);
+      if (!data?.ok) return;
+      const changed = app.revision !== data.revision || app.catalogRevision !== data.catalog_revision, previousStatus = app.status.revision;
+      if (app.catalogRevision !== data.catalog_revision && app.catalog.sourceRevision !== data.catalog_revision) {
+        Object.assign(app.catalog, { items: [], loaded: false, loading: false, error: '', page: 0, more: false, count: 0 });
+        app.catalog.serial++;
+      }
+      const presetsChanged = app.presetRevision !== data.preset_revision || app.libraryCatalogRevision !== data.catalog_revision;
+      if (data.rows) app.rows = data.rows;
+      if (data.status) app.status = data.status;
+      const externalChanged = data.external && app.external.enabled !== data.external.enabled;
+      mergePreferences({ ...data.settings, ...pendingPreferences });
+      Object.assign(app, { version: window.solaceVersion || data.version || app.version, update: data.update, capabilities: data.capabilities || app.capabilities, external: data.external || app.external, revision: data.revision, dump: data.dump || {}, configs: data.configs || {}, windowActive: data.window_active !== false });
+      if (app.page === 'lua') updateLuaControls();
+      if (externalChanged && app.ready && app.page === 'external') render();
+      if (data.custom) window.solaceCustom = data.custom;
+      if (app.wallpaperFile !== app.settings.wallpaper && !app.wallpaperBusy) loadWallpapers();
+      syncPreferences();
+      updateExternalIdle();
+      syncCustomize();
+      document.querySelectorAll('.version').forEach(label => { if (label.textContent !== app.version) label.textContent = app.version; });
+      app.startupState = data.startup || { state: 'ready' };
+      app.catalogRevision = data.catalog_revision;
+      document.body.classList.toggle('no-motion', !app.settings.motion);
+      updateEffects();
+      if (data.logs?.length) {
+        app.logs.push(...data.logs);
+        app.logs = app.logs.slice(-400);
+        app.logId = data.logs[data.logs.length - 1].id;
+        renderLogs();
+      }
+      if (changed && app.page === 'flags') app.rowsPending = true;
+      const editing = content.contains(document.activeElement) && document.activeElement.matches('input[data-value],select[data-value],select[data-type]');
+      if (app.ready && app.rowsPending && app.page === 'flags' && !editing) { renderRows(); renderCatalog(); app.rowsPending = false; }
+      else if (app.ready && app.page === 'flags' && app.filter !== 'all' && previousStatus !== app.status.revision && !content.contains(document.activeElement)) renderRows();
+      if (app.ready && presetsChanged && ['presets', 'scc'].includes(app.page)) await refreshPresets();
+      if (app.ready && presetsChanged && app.page === 'community') await refreshCommunity();
+      updateStatus();
+      updateJobs();
+      await updateStartup();
+      if (app.ready && app.page === 'flags' && app.loaded && !app.catalog.loaded && !app.catalog.loading && !app.catalog.error) fetchCatalog();
+    } finally { app.polling = null; }
+  })();
+  return app.polling;
+}
+
+async function init() {
+  if (app.loaded || !window.pywebview?.api) return;
+  if (typeof window.pywebview.api.get_state !== 'function') return;
+  app.loaded = true;
+  try { await poll(); }
+  catch { app.startupDelayed = true; }
+  finally { schedulePoll(); }
+}
+
+function updateEffects() {
+  document.body.classList.toggle('no-motion', !app.settings.motion);
+  const customActive = app.settings.theme === 'custom';
+  const color = /^#[a-f0-9]{6}$/i.test(app.settings.custom_color) ? app.settings.custom_color.toLowerCase() : '#99c1f1';
+  const key = `${app.settings.theme}:${color}`;
+  if (key !== appearanceKey) {
+    appearanceKey = key;
+    const theme = themeNames.includes(app.settings.theme) ? app.settings.theme : 'dark';
+    document.body.dataset.theme = theme;
+    document.body.dataset.custom = String(customActive);
+    const vars = {
+      '--bg': mixColor('#070707', color, .025), '--panel': mixColor('#0c0c0d', color, .035),
+      '--raised': mixColor('#18181b', color, .12), '--field': mixColor('#0a0a0b', color, .03),
+      '--line': mixColor('#202023', color, .18), '--text': mixColor('#efedf5', color, .04),
+      '--muted': mixColor('#aaa9b9', color, .16), '--dim': mixColor('#91909f', color, .18),
+      '--accent': mixColor(color, '#ffffff', colorChannels(color).reduce((sum, channel) => sum + channel, 0) < 320 ? .4 : .08),
+      '--accent-light': mixColor(color, '#ffffff', .4),
+    };
+    for (const [name, value] of Object.entries(vars)) {
+      if (customActive) document.body.style.setProperty(name, value);
+      else document.body.style.removeProperty(name);
+    }
+    appearanceLogo = customActive ? 'custom' : theme;
+  }
+  const logoKey = customActive ? 'custom:' + color : appearanceLogo;
+  const logo = customActive ? tintedLogo(color) || window.solaceLogos.dark : window.solaceLogos[appearanceLogo] || tintedLogo(BROWSER_THEME_COLORS[appearanceLogo]) || window.solaceLogos.dark;
+  if (logo) {
+    document.querySelectorAll('.titlelogo, .about img, .startup-logo').forEach(image => {
+      if (image.dataset.logoTheme !== logoKey || image.getAttribute('src') !== logo) { image.src = logo; image.dataset.logoTheme = logoKey; }
+    });
+    const favicon = document.querySelector('link[rel="icon"]');
+    if (favicon && favicon.href !== logo) favicon.href = logo;
+  }
+  window.snowfall?.setEnabled(app.ready && app.settings.snow);
+  if (app.ready && app.external.enabled && app.page === 'external' && app.windowActive && !document.hidden) {
+    if (!externalView) startExternalView();
+  } else if (externalView) stopExternalView();
+}
+
+function colorChannels(color) {
+  return [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16));
+}
+
+function menuColor() {
+  if (app.settings.theme === 'custom' && /^#[a-f0-9]{6}$/i.test(app.settings.custom_color || '')) return app.settings.custom_color.toLowerCase();
+  return BROWSER_THEME_COLORS[app.settings.theme] || '#99c1f1';
+}
+
+function tintedLogo(color) {
+  const hex = /^#[a-f0-9]{6}$/i.test(color || '') ? color.toLowerCase() : '';
+  if (!hex || !window.solaceLogoSource || !logoSourceImage.complete || !logoSourceImage.naturalWidth) return '';
+  if (customLogoCache.has(hex)) return customLogoCache.get(hex);
+  const canvas = document.createElement('canvas');
+  canvas.width = logoSourceImage.naturalWidth;
+  canvas.height = logoSourceImage.naturalHeight;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (!context) return '';
+  context.drawImage(logoSourceImage, 0, 0);
+  const image = context.getImageData(0, 0, canvas.width, canvas.height);
+  const target = colorChannels(hex), shadow = target.map(channel => channel >> 3);
+  for (let index = 0; index < image.data.length; index += 4) {
+    const gray = (image.data[index] * 299 + image.data[index + 1] * 587 + image.data[index + 2] * 114) / 1000;
+    for (let channel = 0; channel < 3; channel++) {
+      const point = gray <= 140 ? gray / 140 : (gray - 140) / 115;
+      const from = gray <= 140 ? shadow[channel] : target[channel];
+      const to = gray <= 140 ? target[channel] : 255;
+      image.data[index + channel] = Math.round(from + (to - from) * point);
+    }
+  }
+  context.putImageData(image, 0, 0);
+  const url = canvas.toDataURL('image/png');
+  if (customLogoCache.size >= 64) customLogoCache.delete(customLogoCache.keys().next().value);
+  customLogoCache.set(hex, url);
+  return url;
+}
+
+function mixColor(left, right, amount) {
+  const other = colorChannels(right);
+  return '#' + colorChannels(left).map((channel, index) => Math.round(channel + (other[index] - channel) * amount).toString(16).padStart(2, '0')).join('');
+}
+
+function syncCustomize() {
+  if (app.page !== 'settings') return;
+  const theme = document.getElementById('theme-select');
+  if (theme && theme !== document.activeElement) theme.value = app.settings.theme;
+  for (const id of ['custom-color', 'custom-color-hex']) {
+    const input = document.getElementById(id);
+    if (input && input !== document.activeElement) input.value = pendingColor || menuColor();
+  }
+  if (!opacityTimer) {
+    const slider = document.getElementById('menu-opacity');
+    if (slider && slider !== document.activeElement) slider.value = app.settings.menu_opacity ?? 1;
+    const output = document.getElementById('menu-opacity-value');
+    if (output) output.textContent = Number(app.settings.menu_opacity ?? 1).toFixed(2);
+  }
+}
+
+function schedulePoll() {
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(async () => {
+    try { await poll(); }
+    catch { app.startupDelayed = true; }
+    finally { schedulePoll(); }
+  }, ['downloading', 'preparing', 'restarting'].includes(app.update.state) ? 250 : !app.ready ? document.hidden || !app.windowActive ? 1000 : 300 : document.hidden || !app.windowActive ? 4000 : 1000);
+}
+
+window.solaceUpdate = update => { app.update = update; updateRelease(); updateStartup(); };
+window.solaceWindowActive = active => { app.windowActive = !!active; updateEffects(); if (active) poll(); };
+window.addEventListener('focus', updateEffects);
+window.addEventListener('blur', updateEffects);
+document.addEventListener('visibilitychange', updateEffects);
+
+function savePreferences(patch) {
+  if ('menu_opacity' in patch) {
+    clearTimeout(opacityTimer);
+    opacityTimer = null;
+    pendingOpacity = null;
+  }
+  if ('theme' in patch || 'custom_color' in patch) {
+    clearTimeout(colorTimer);
+    colorTimer = null;
+    pendingColor = '';
+  }
+  pendingPreferences = { ...pendingPreferences, ...patch };
+  const operation = preferenceQueue.then(async () => {
+    const next = { ...app.settings, ...patch };
+    const result = await api('save_preferences', next.rpc, next.motion, next.snow, next.theme, next.tray, next.startup, next.LockF !== false, next.auto_update !== false, next.external_enabled === true, next.stream_proof === true, null, next.custom_color ?? '', next.menu_opacity ?? 1);
+    if (result.ok) {
+      mergePreferences({ ...next, ...(result.preferences || {}) });
+      if ('external_enabled' in patch) {
+        app.external.enabled = next.external_enabled;
+        if (app.page === 'external') {
+          if (next.external_enabled) render();
+          else switchPage('flags');
+        }
+      }
+      syncPreferences();
+      updateEffects();
+      await poll(true);
+    } else if (!result.cancelled) toast(result.error || 'Operation failed', true);
+    for (const [key, value] of Object.entries(patch)) {
+      if (pendingPreferences[key] === value) delete pendingPreferences[key];
+    }
+    if (!result.ok) await poll(true);
+    syncPreferences();
+    syncCustomize();
+    updateEffects();
+    return result;
+  });
+  preferenceQueue = operation.catch(() => {});
+  return operation;
+}
+
+function updateExternalAck() {
+  const ack = app.externalAck;
+  if (!ack) return;
+  const remaining = Math.max(0, Math.ceil((ack.readyAt - performance.now()) / 1000));
+  const yes = document.querySelector('#modal [data-action="modal-save"]');
+  if (yes) yes.disabled = remaining > 0 || ack.busy;
+  const progress = document.getElementById('external-ack-progress');
+  if (progress) progress.value = Math.min(10, Math.max(0, 10 - (ack.readyAt - performance.now()) / 1000));
+  const countdown = document.getElementById('external-ack-countdown');
+  if (countdown) countdown.textContent = remaining ? `Yes unlocks in ${remaining} seconds.` : 'You can continue now.';
+}
+
+async function enableExternal() {
+  if (app.external.enabled) return { ok: true };
+  if (app.externalEnabling || app.externalAck || app.externalAckOpening || app.modal) return { ok: false, cancelled: true };
+  app.externalEnabling = true;
+  updateExternalIdle();
+  try {
+    if (app.external.acknowledged) return await savePreferences({ external_enabled: true });
+    const opening = {};
+    app.externalAckOpening = opening;
+    let challenge;
+    try { challenge = await api('begin_external_ack'); }
+    finally { if (app.externalAckOpening === opening) app.externalAckOpening = null; }
+    if (!challenge.ok) { toast(challenge.error || 'Please try again', true); return challenge; }
+    if (app.modal || app.page !== 'external') {
+      if (challenge.token) await api('cancel_external_ack', challenge.token);
+      return { ok: false, cancelled: true };
+    }
+    if (challenge.acknowledged) {
+      app.external.acknowledged = true;
+      return await savePreferences({ external_enabled: true });
+    }
+    if (typeof challenge.token !== 'string' || !challenge.token) return { ok: false };
+    const ack = { token: challenge.token, readyAt: performance.now() + Math.max(10, Number(challenge.seconds) || 10) * 1000, busy: false, timer: null };
+    const cleanup = () => {
+      clearInterval(ack.timer);
+      if (app.externalAck === ack) app.externalAck = null;
+      api('cancel_external_ack', ack.token).catch(() => {});
+    };
+    showModal('Enable External?', '<p class="external-ack-notice" id="external-ack-notice">Do you acknowledge that external features can be detected and that Solace bears no responsibility if account is banned.</p><div class="external-ack-timer"><progress id="external-ack-progress" max="10" value="0" aria-label="Confirmation countdown"></progress><p id="external-ack-countdown" role="status" aria-live="polite"></p></div>', async () => {
+      if (app.externalAck !== ack || performance.now() < ack.readyAt) return { ok: false, error: 'Wait for the countdown' };
+      ack.busy = true;
+      app.externalEnabling = true;
+      updateExternalAck();
+      updateExternalIdle();
+      try {
+        if (!app.external.acknowledged) {
+          const result = await api('confirm_external_ack', ack.token);
+          if (app.externalAck !== ack) return { ok: false, cancelled: true };
+          if (!result.ok) {
+            if (result.remaining > 0) ack.readyAt = performance.now() + result.remaining * 1000;
+            return result;
+          }
+          app.external.acknowledged = true;
+        }
+        return await savePreferences({ external_enabled: true });
+      } finally {
+        ack.busy = false;
+        app.externalEnabling = false;
+        if (app.externalAck === ack) updateExternalAck();
+        updateExternalIdle();
+      }
+    }, 'Yes', false, false, 'No', cleanup);
+    document.querySelector('#modal .modalhead [data-action="modal-close"]')?.remove();
+    document.getElementById('modal').setAttribute('aria-describedby', 'external-ack-notice');
+    app.externalAck = ack;
+    updateExternalAck();
+    ack.timer = setInterval(updateExternalAck, 100);
+    document.querySelector('#modal .modalfoot [data-action="modal-close"]')?.focus();
+    return { ok: false, pending: true };
+  } finally {
+    app.externalEnabling = false;
+    updateExternalIdle();
+  }
+}
+
+const actions = {
+  'external-disable': () => savePreferences({ external_enabled: false }),
+  'startup-continue': () => act('complete_startup'),
+  'startup-update': () => act('install_update'),
+  'startup-check': () => act('check_updates'),
+  'startup-retry': async () => { await poll(true); updateStartup(); },
+  'update-show': () => { app.updateDismissed = ''; updatePanel(); },
+  'update-dismiss': () => { app.updateDismissed = app.updateSeen; updatePanel(); },
+  apply: () => act('apply_flags', [], 'Apply queued'),
+  minimize: () => api('minimize_window'),
+  close: async () => {
+    if (colorTimer) {
+      await savePreferences({ theme: 'custom', custom_color: pendingColor });
+    }
+    if (opacityTimer) {
+      await savePreferences({ menu_opacity: pendingOpacity });
+    }
+    await preferenceQueue;
+    await flushExternalSettings();
+    return api('close_window');
+  },
+  discord: () => api('open_discord'),
+  import: () => act('load_flags', [], 'JSON imported'), export: () => act('export_flags', [], 'JSON exported'),
+  add: addModal, raw: rawModal, 'modal-close': closeModal, 'modal-save': saveModal,
+  'new-preset': newPresetModal, 'draft-add': addDraftRow, 'draft-debloat': debloatDraft, 'preset-import': importPresetJson,
+  debloat: async () => { const result = await act('debloat_flags'); if (result.ok) toast(`Removed ${result.removed} FFlags`); },
+  'debloat-presets': async () => { const result = await act('debloat_presets'); if (result.ok) { await refreshPresets(); toast(`Removed ${result.removed} FFlags`); } },
+  clear: () => showModal('Clear all FFlags?', `<span class="muted">${app.rows.length} FFlags</span>`, () => api('clear_flags'), 'Clear', false, true),
+  more: () => { app.limit += 100; renderRows(); },
+  'catalog-refresh': () => fetchCatalog(true), 'catalog-more': () => fetchCatalog(false, true),
+  'catalog-source': () => api('open_catalog_source'),
+  prefixes: async () => { const result = await act('add_prefixes'); if (result.ok) toast(`${result.changed} prefixes added · ${result.unresolved} need a type`); },
+  'configs-refresh': () => act('refresh_configs'),
+  'wallpaper-upload': () => document.getElementById('wallpaper-file')?.click(),
+  'wallpaper-remove': () => pickWallpaper(''),
+  'wallpaper-retry': () => loadWallpapers(true),
+  'color-reset': () => savePreferences({ theme: 'dark', custom_color: '' }),
+  'dump-offsets': () => act('dump_offsets'), 'dump-cancel': () => act('cancel_dump'),
+  updates: () => act('check_updates'), release: () => act('open_release'),
+  'update-install': () => act('install_update'),
+  sync: async () => { const result = await act('sync_offsets'); if (result.ok) { toast('Offsets refreshed'); fetchCatalog(); } },
+  validate: async () => { const result = await act('validate_flags'); if (result.ok) toast(result.missing.length ? `${result.missing.length} unavailable FFlags` : 'FFlags checked', !!result.missing.length); },
+  'global-refresh': refreshGlobalSettings, 'global-add': addGlobalSettingModal,
+  'clear-logs': () => { app.logs = []; renderLogs(); },
+  'copy-logs': async () => {
+    try { await navigator.clipboard.writeText(app.logs.map(entry => entry.time + ' ' + entry.text).join('\n')); toast('Console copied'); }
+    catch { toast('Clipboard unavailable', true); }
+  },
+};
+
+document.addEventListener('click', async event => {
+  const element = event.target.closest('button');
+  if (!element || element.disabled) return;
+  if (!app.ready && !['minimize', 'close', 'startup-continue', 'startup-update', 'startup-check', 'startup-retry', 'update-show', 'update-dismiss'].includes(element.dataset.action) && !(element.closest('#update-panel') && ['updates', 'update-install', 'release'].includes(element.dataset.action))) return;
+  if (element.dataset.wallpaper && !element.classList.contains('selected')) {
+    element.disabled = true;
+    try { await pickWallpaper(element.dataset.wallpaper); } finally { element.disabled = false; }
+    return;
+  }
+  if (element.dataset.externalTab) {
+    externalModel.tab = element.dataset.externalTab;
+    document.querySelectorAll('[data-external-tab]').forEach(tab => {
+      tab.classList.toggle('active', tab === element);
+      tab.setAttribute('aria-selected', String(tab === element));
+    });
+    renderExternalBody();
+    return;
+  }
+  if (element.dataset.luaAction) return runLuaAction(element.dataset.luaAction);
+  if (element.dataset.externalPane) { externalModel.pane = element.dataset.externalPane; renderExternalBody(); return; }
+  if (element.dataset.externalField) {
+    const field = element.dataset.externalField;
+    const value = !externalValue(field);
+    element.setAttribute('aria-checked', String(value));
+    queueExternalSetting(field, value);
+    return;
+  }
+  if (element.dataset.externalKey) {
+    externalBinding = {field: element.dataset.externalKey, element};
+    element.textContent = 'Press a key (Esc cancels)';
+    return;
+  }
+  if (element.hasAttribute('data-external-select')) return runExternalCommand('select', {id: Number(element.dataset.externalSelect)});
+  if (element.hasAttribute('data-external-explore')) return runExternalCommand('explore', {address: Number(element.dataset.externalExplore), expanded: element.dataset.expanded !== 'false', more: element.dataset.more === 'true'});
+  if (element.hasAttribute('data-external-inspect')) return runExternalCommand('inspect', {address: Number(element.dataset.externalInspect)});
+  if (element.dataset.externalCommand) return runExternalCommand(element.dataset.externalCommand, element.dataset.externalCommand === 'menu' ? {visible: element.dataset.visible === 'true'} : {});
+  if (element.hasAttribute('data-external-reset-ignored')) { queueExternalSetting('ignored', []); return; }
+  if (element.hasAttribute('data-external-ignore')) {
+    const id = Number(element.dataset.externalIgnore);
+    const ignored = externalValue('ignored') || [];
+    queueExternalSetting('ignored', ignored.includes(id) ? ignored.filter(value => value !== id) : [...ignored, id]);
+    externalModel.liveSignature = '';
+    updateExternalControls();
+    return;
+  }
+  if (element.hasAttribute('data-external-reset-world')) {
+    for (const [field, value] of Object.entries(externalModel.settings.world)) if (typeof value === 'boolean' && field !== 'writes') queueExternalSetting(`world.${field}`, false);
+    renderExternalBody();
+    await flushExternalSettings();
+    return runExternalCommand('restore');
+  }
+  if (element.dataset.externalCopy) {
+    const player = externalModel.snapshot.players.find(item => item.id === externalModel.snapshot.selected);
+    if (player) try { await navigator.clipboard.writeText(String(player[element.dataset.externalCopy])); toast('Copied'); } catch { toast('Clipboard unavailable', true); }
+    return;
+  }
+  if (element.dataset.page) {
+    const page = element.dataset.page;
+    switchPage(page);
+    if (page === 'external' && app.page === 'external' && !app.external.enabled) return enableExternal();
+    return;
+  }
+  if (element.dataset.draftMode) return setDraftMode(element.dataset.draftMode);
+  if (element.dataset.draftDelete !== undefined) {
+    app.draft.rows.splice(Number(element.dataset.draftDelete), 1);
+    draftSerial++;
+    renderDraftEditor();
+    return validateDraft();
+  }
+  if (element.dataset.presetDebloat) {
+    const result = await act('debloat_presets', [element.dataset.presetDebloat]);
+    if (result.ok) { await refreshPresets(); toast(`Removed ${result.removed} FFlags`); }
+    return;
+  }
+  if (element.hasAttribute('data-global-delete')) return deleteGlobalSetting(element.dataset.globalOwner, element.dataset.globalName);
+  if (element.dataset.action) {
+    const action = actions[element.dataset.action];
+    if (!action) return;
+    if (['modal-save', 'modal-close'].includes(element.dataset.action)) return action();
+    element.disabled = true;
+    try { await action(); } finally { element.disabled = false; }
+    return;
+  }
+  if (element.dataset.filter) {
+    app.filter = element.dataset.filter;
+    app.limit = 100;
+    document.querySelectorAll('[data-filter]').forEach(filter => filter.classList.toggle('active', filter === element));
+    return renderRows();
+  }
+  if (element.dataset.community) {
+    element.disabled = true;
+    try { return await act('apply_community', [element.dataset.community], 'Community pack applied'); }
+    finally { element.disabled = false; }
+  }
+  if (element.dataset.toggle) {
+    element.disabled = true;
+    try { return await act('toggle_flag', [element.dataset.toggle, element.getAttribute('aria-checked') !== 'true']); }
+    finally { element.disabled = false; }
+  }
+  if (element.dataset.delete) return act('delete_flag', [element.dataset.delete]);
+  if (element.dataset.preference) {
+    const key = element.dataset.preference;
+    const next = !(pendingPreferences[key] ?? app.settings[key]);
+    element.disabled = true;
+    try {
+      const result = key === 'external_enabled' && next ? await enableExternal() : await savePreferences({ [key]: next });
+      if (result.ok) element.setAttribute('aria-checked', String(next));
+    } finally { element.disabled = false; }
+    return;
+  }
+  if (element.dataset.catalogAdd) {
+    element.disabled = true;
+    const result = await act('add_catalog_flag', [element.dataset.catalogAdd]);
+    if (result.ok) {
+      app.query = ''; app.filter = 'all';
+      document.getElementById('flag-search').value = '';
+      renderRows(); renderCatalog();
+      const pending = app.rows.find(row => row.needs_type && row.name === element.dataset.catalogAdd);
+      if (pending) [...document.querySelectorAll('[data-type]')].find(select => select.dataset.type === pending.id)?.focus();
+    } else element.disabled = false;
+    return;
+  }
+  const identifier = element.dataset.apply || element.dataset.quick;
+  if (identifier) {
+    const overrides = {};
+    element.closest('[data-preset]')?.querySelectorAll('[data-control]').forEach(input => { overrides[input.dataset.control] = input.value; });
+    element.disabled = true;
+    try { await act('apply_preset', [identifier, overrides], 'Preset applied'); }
+    finally { element.disabled = false; }
+  }
+});
+
+document.addEventListener('change', async event => {
+  const element = event.target;
+  if (element.dataset.externalField) { changeExternalInput(element); return; }
+  if (element.dataset.externalProperty) {
+    const field = element.dataset.externalProperty;
+    const inputs = [...document.querySelectorAll('[data-external-property]')].filter(input => input.dataset.externalProperty === field);
+    const values = inputs.map(input => Number(input.value));
+    if (!values.every(Number.isFinite)) return;
+    return runExternalCommand('property', {address: Number(element.dataset.address), field, value: values.length === 1 ? values[0] : values});
+  }
+  if (element.id === 'theme-select') {
+    element.disabled = true;
+    try {
+      const patch = { theme: element.value };
+      if (element.value === 'custom' && !app.settings.custom_color) patch.custom_color = '#99c1f1';
+      const result = await savePreferences(patch);
+      if (!result.ok) element.value = app.settings.theme;
+    } finally { element.disabled = false; }
+    return;
+  }
+  if (element.id === 'custom-color' || element.id === 'custom-color-hex') {
+    clearTimeout(colorTimer);
+    colorTimer = null;
+    pendingColor = '';
+    if (!/^#[a-f0-9]{6}$/i.test(element.value.trim())) {
+      toast('Enter a six-digit hex color', true);
+      element.value = menuColor();
+      return;
+    }
+    await savePreferences({ theme: 'custom', custom_color: element.value.trim().toLowerCase() });
+    return;
+  }
+  if (element.id === 'wallpaper-file') {
+    return chooseWallpaper(element.files?.[0]);
+  }
+  if (element.id === 'menu-opacity') {
+    return savePreferences({ menu_opacity: Number(element.value) });
+  }
+  if (element.id === 'offset-source') {
+    const result = await act('select_offset_source', [element.value]);
+    if (!result.ok) element.value = app.settings.offset_source;
+    return;
+  }
+  if (element.dataset.value) {
+    pageEdits.delete(pageEditKey(element));
+    element.classList.remove('dirty');
+    element.disabled = true;
+    try {
+      const result = await act('edit_flag', [element.dataset.value, element.value]);
+      if (!result.ok) element.value = app.rows.find(row => row.id === element.dataset.value)?.value || '';
+      element.classList.remove('dirty');
+    } finally { element.disabled = false; }
+  }
+  if (element.dataset.type) {
+    element.disabled = true;
+    try { const result = await act('set_flag_type', [element.dataset.type, element.value]); if (!result.ok) renderRows(); }
+    finally { element.disabled = false; }
+  }
+  if (element.id === 'quick-resolution' && element.value) await act('add_flag', ['DFIntDebugDynamicRenderKiloPixels', element.value], 'Resolution saved');
+  if (element.hasAttribute('data-global-value')) {
+    pageEdits.delete(pageEditKey(element));
+    element.classList.remove('dirty');
+    element.disabled = true;
+    const result = await api('set_global_setting', element.dataset.globalOwner, element.dataset.globalName, element.dataset.globalType, element.value, false);
+    if (result.ok) { Object.assign(app.globalSettings, result, { loaded: true }); toast('GlobalSettings saved'); if (app.page === 'global-settings') render(); }
+    else { toast(result.error || 'Save failed', true); await refreshGlobalSettings(); }
+    element.disabled = false;
+  }
+});
+
+document.addEventListener('input', event => {
+  if (event.target.dataset.externalField) { changeExternalInput(event.target); return; }
+  const element = event.target;
+  if (element.id === 'lua-source') luaModel.source = element.value;
+  if (element.id === 'menu-opacity') {
+    const value = Number(element.value);
+    const output = document.getElementById('menu-opacity-value');
+    if (output) output.textContent = value.toFixed(2);
+    pendingOpacity = value;
+    pendingPreferences.menu_opacity = value;
+    clearTimeout(opacityTimer);
+    opacityTimer = setTimeout(() => savePreferences({ menu_opacity: value }), 180);
+  }
+  if (element.id === 'custom-color' || element.id === 'custom-color-hex') {
+    clearTimeout(colorTimer);
+    colorTimer = null;
+    pendingColor = '';
+    if (/^#[a-f0-9]{6}$/i.test(element.value.trim())) {
+      const value = element.value.trim().toLowerCase();
+      pendingColor = value;
+      const peer = document.getElementById(element.id === 'custom-color' ? 'custom-color-hex' : 'custom-color');
+      if (peer) peer.value = value;
+      colorTimer = setTimeout(() => savePreferences({ theme: 'custom', custom_color: value }), 220);
+    }
+  }
+  if (element.id === 'flag-search') { app.query = element.value; app.limit = 100; clearTimeout(flagSearchTimer); flagSearchTimer = setTimeout(renderRows, 100); }
+  if (element.matches('input[data-value],input[data-global-value]')) element.classList.add('dirty');
+  if (element.dataset.draftField) {
+    draftSerial++;
+    app.draft.rows[Number(element.dataset.draftIndex)][element.dataset.draftField] = element.value;
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(validateDraft, 170);
+  }
+  if (element.id === 'preset-json') {
+    draftSerial++;
+    app.draft.json = element.value;
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(validateDraft, 170);
+  }
+  if (element.id === 'catalog-search') {
+    app.catalog.query = element.value;
+    app.catalog.serial++;
+    clearTimeout(catalogTimer);
+    catalogTimer = setTimeout(() => fetchCatalog(), 160);
+  }
+  if (element.id === 'global-search') {
+    app.globalSettings.query = element.value;
+    clearTimeout(globalSearchTimer);
+    globalSearchTimer = setTimeout(() => { if (app.page === 'global-settings') { render(); document.getElementById('global-search')?.focus(); } }, 80);
+  }
+});
+
+let dragDepth = 0;
+const dropOverlay = document.getElementById('drop-overlay');
+const fileDrag = event => [...(event.dataTransfer?.types || [])].includes('Files');
+document.addEventListener('dragenter', event => {
+  if (!fileDrag(event)) return;
+  event.preventDefault();
+  dragDepth++;
+  if (app.ready && !app.modal) dropOverlay.classList.add('active');
+});
+document.addEventListener('dragover', event => { if (fileDrag(event)) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; } });
+document.addEventListener('dragleave', event => {
+  if (!dragDepth) return;
+  dragDepth = event.relatedTarget ? Math.max(0, dragDepth - 1) : 0;
+  if (!dragDepth) dropOverlay.classList.remove('active');
+});
+document.addEventListener('dragend', () => { dragDepth = 0; dropOverlay.classList.remove('active'); });
+document.addEventListener('drop', async event => {
+  if (!fileDrag(event)) return;
+  event.preventDefault();
+  dragDepth = 0;
+  dropOverlay.classList.remove('active');
+  if (!app.ready || app.modal) return toast('Close the dialog first', true);
+  const files = [...event.dataTransfer.files];
+  if (!files.length || files.length > 32 || files.some(file => !file.name.toLowerCase().endsWith('.json'))) return toast('Drop JSON files only', true);
+  if (files.reduce((total, file) => total + file.size, 0) > 4 * 1024 * 1024) return toast('JSON is too large', true);
+  try {
+    const documents = await Promise.all(files.map(async file => ({ name: file.name, content: await file.text() })));
+    await act('import_flag_documents', [documents], 'JSON imported');
+  } catch { toast('Import failed', true); }
+});
+
+document.addEventListener('keydown', event => {
+  if (!app.ready) {
+    if ((event.ctrlKey || event.metaKey) && ['o', 'k'].includes(event.key.toLowerCase())) event.preventDefault();
+    return;
+  }
+  if (app.modal) {
+    if (event.key === 'Escape') { event.preventDefault(); closeModal(); }
+    if (event.key === 'Enter' && event.target.tagName === 'INPUT') {
+      event.preventDefault();
+      if (['draft-new-name', 'draft-new-value'].includes(event.target.id)) addDraftRow();
+      else if (!event.target.dataset.draftField) saveModal();
+    }
+    if (event.key === 'Tab') {
+      const elements = [...document.getElementById('modal').querySelectorAll('button,input,textarea,select')].filter(element => !element.disabled);
+      const first = elements[0], last = elements[elements.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    }
+    return;
+  }
+  if (app.page === 'lua') {
+    if ((event.ctrlKey || event.metaKey) && ['Enter', 'o', 's'].includes(event.key)) {
+      event.preventDefault();
+      runLuaAction(event.key === 'Enter' ? 'execute' : event.key === 'o' ? 'open' : 'save');
+      return;
+    }
+    if (event.target.id === 'lua-source' && event.key === 'Tab') {
+      event.preventDefault();
+      event.target.setRangeText('    ', event.target.selectionStart, event.target.selectionEnd, 'end');
+      luaModel.source = event.target.value;
+      return;
+    }
+  }
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault();
+    if (app.page !== 'flags') switchPage('flags');
+    document.getElementById('flag-search')?.focus();
+  }
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'o') { event.preventDefault(); actions.import(); }
+  if (event.key === 'Enter' && event.target.matches('input[data-value]')) event.target.blur();
+});
+
+document.getElementById('modal-back').addEventListener('click', event => { if (event.target.id === 'modal-back') closeModal(); });
+
+icons();
+window.addEventListener('pywebviewready', init);
+startupTimer = setTimeout(() => { if (!app.ready) { app.startupDelayed = true; updateStartup(); } }, 20000);
+init();
+
+</script>
+</body>
+</html>
