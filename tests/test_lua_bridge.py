@@ -91,7 +91,7 @@ class LuaValidationTests(unittest.TestCase):
 
 class LuaFixture(unittest.TestCase):
     def setUp(self):
-        temporary = tempfile.TemporaryDirectory(dir='/tmp/opencode')
+        temporary = tempfile.TemporaryDirectory(dir='/tmp/opencode' if Path('/tmp/opencode').is_dir() else None)
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         for name in ('windows_api', 'external_windows_api', 'foreground_process'):
@@ -693,7 +693,7 @@ class LuaManagerTests(LuaFixture):
 
 class LuaApiTests(unittest.TestCase):
     def setUp(self):
-        temporary = tempfile.TemporaryDirectory(dir='/tmp/opencode')
+        temporary = tempfile.TemporaryDirectory(dir='/tmp/opencode' if Path('/tmp/opencode').is_dir() else None)
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.path = self.root / 'fixture.luau'
