@@ -241,7 +241,7 @@ class StartupTests(unittest.TestCase):
                         patch.object(solace, 'render_html', return_value='html'), \
                         patch.object(solace, 'prepare_wine_webview'), \
                         patch.object(solace, 'set_window_layout') as layout:
-                    solace.main()
+                    solace.main(directory=self.temporary.name)
                 self.assertEqual(events, ['backend', 'webview'])
                 app.start.assert_called_once()
                 if early:

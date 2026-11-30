@@ -158,6 +158,92 @@ function cleaned(result) {
 const tests = [];
 const test = (name, body) => tests.push({ name, body });
 
+test('plain HTML exposes every External control and keeps browser switches editable', async page => {
+  const network = [];
+  page.on('request', request => {
+    if (/^https?:/.test(request.url())) network.push(request.url());
+  });
+  await page.reload();
+  await page.waitForFunction(() => app.ready);
+  assert.equal(await page.evaluate(() => window.__solaceBrowserMode), true);
+  assert.equal(await page.evaluate(() => app.page), 'external');
+  assert.equal(await page.locator('.navbtn[aria-current="page"]').getAttribute('data-page'), 'external');
+  await page.click('.navbtn[data-page="external"]');
+  await page.waitForFunction(() => app.external.enabled && externalModel.loaded);
+  assert.equal(await page.locator('.external-tabs [data-external-tab]').count(), 5);
+  assert.equal(await page.locator('#external-idle').count(), 0);
+  assert.equal(await page.evaluate(() => app.modal), null);
+  const panels = [
+    ['visuals', null], ['combat', 'aim'], ['combat', 'trigger'], ['world', null],
+  ];
+  for (const [tab, pane] of panels) {
+    await page.click(`[data-external-tab="${tab}"]`);
+    if (pane) await page.click(`[data-external-pane="${pane}"]`);
+    const fields = await page.evaluate(() => externalModel.schema
+      .filter(group => group.tab === externalModel.tab && (!group.pane || group.pane === externalModel.pane))
+      .flatMap(group => group.controls).map(control => ({ field: control.field, kind: control.kind })));
+    assert(fields.length > 0);
+    for (const { field, kind } of fields) {
+      const control = page.locator(kind === 'key' ? `[data-external-key="${field}"]` : `[data-external-field="${field}"]`).first();
+      assert.equal(await control.count(), 1, field);
+      assert.equal(await control.isEnabled(), true, field);
+      if (kind !== 'bool') continue;
+      const before = await control.getAttribute('aria-checked');
+      await control.click();
+      assert.equal(await control.getAttribute('aria-checked'), String(before !== 'true'), field);
+      await page.evaluate(() => flushExternalSettings());
+      await page.evaluate(() => updateExternalControls());
+      assert.equal(await control.getAttribute('aria-checked'), String(before !== 'true'), field);
+      await control.click();
+      await page.evaluate(() => flushExternalSettings());
+      assert.equal(await control.getAttribute('aria-checked'), before, field);
+    }
+  }
+  await page.click('[data-external-tab="combat"]');
+  await page.click('[data-external-pane="aim"]');
+  await page.selectOption('#external-aim-mode', 'camera');
+  await page.fill('input[type="number"][data-external-field="aim.fov"]', '240');
+  await page.locator('[data-external-key="aim.key"]').click();
+  await page.keyboard.press('F6');
+  await page.evaluate(() => flushExternalSettings());
+  await page.evaluate(async () => {
+    const result = await api('get_external_view', '', true);
+    Object.assign(externalModel, result.data);
+    renderExternalBody();
+  });
+  assert.equal(await page.locator('#external-aim-mode').inputValue(), 'camera');
+  assert.equal(await page.locator('#external-aim-fov').inputValue(), '240');
+  assert.equal(await page.locator('[data-external-key="aim.key"]').textContent(), 'F6');
+  for (const [tab, selector] of [['players', '#external-players'], ['explorer', '#external-properties']]) {
+    await page.click(`[data-external-tab="${tab}"]`);
+    assert.equal(await page.locator(selector).isVisible(), true);
+  }
+  assert.equal(await page.locator('[data-action="external-disable"]').count(), 0);
+  await page.evaluate(() => savePreferences({ external_enabled: false }));
+  await page.waitForFunction(() => !app.external.enabled);
+  await page.click('.navbtn[data-page="external"]');
+  await page.waitForFunction(() => app.external.enabled && !!document.querySelector('.external-tabs'));
+  await page.click('.navbtn[data-page="settings"]');
+  const preferences = await page.locator('[data-preference]').evaluateAll(elements => elements.map(element => element.dataset.preference));
+  assert(preferences.includes('stream_proof'));
+  for (const key of preferences) {
+    const control = page.locator(`[data-preference="${key}"]`);
+    const before = await control.getAttribute('aria-checked');
+    await control.click();
+    await page.evaluate(() => preferenceQueue);
+    assert.equal(await control.getAttribute('aria-checked'), String(before !== 'true'), key);
+    await control.click();
+    await page.evaluate(() => preferenceQueue);
+    assert.equal(await control.getAttribute('aria-checked'), before, key);
+  }
+  for (const name of ['external', 'flags', 'browse', 'lua', 'presets', 'scc', 'community', 'global-settings', 'logs', 'settings']) {
+    await page.click(`.navbtn[data-page="${name}"]`);
+    assert.equal(await page.evaluate(() => app.page), name);
+    assert.equal(await page.locator('#content').getByText(/available on Windows|Open Solace to use this feature/i).count(), 0);
+  }
+  assert.deepEqual(network, []);
+});
+
 test('External keeps compact theme-aware tabs and independent scrolling columns on mobile', async page => {
   await page.setViewportSize({ width: 395, height: 539 });
   const originalTheme = await page.evaluate(() => Object.fromEntries(
@@ -786,7 +872,8 @@ test('always-visible External enables only on explicit navigation and blocks dup
   await page.evaluate(() => poll(true));
   assert.equal(await page.evaluate(() => uiTest.calls.enableRequests), 1);
   await page.evaluate(async () => { await uiTest.releaseEnable(); await preferenceQueue; });
-  assert.equal(await page.locator('[data-action="external-disable"]').count(), 1);
+  assert.equal(await page.locator('[data-action="external-disable"]').count(), 0);
+  assert.equal(await page.locator('[data-external-command="refresh"]').count(), 1);
   assert.equal(await page.locator('[data-action="external-toggle"],[data-action="external-enable"]').count(), 0);
 });
 
@@ -1047,13 +1134,13 @@ test('running result survives ordinary tab/page navigation without replacing oth
   assert.equal(result.visibleSource, 'task.wait(0.3)\nprint("after navigation")');
 });
 
-test('Disable External through its button preserves a running local Lua Worker and its draft', async page => {
+test('External preference changes preserve a running local Lua Worker and its draft', async page => {
   await writeSource(page, 'print("started")\nwhile true do task.wait(0.1) end');
   await click(page, '[data-lua-action="execute"]');
   await page.waitForFunction(() => luaModel.current.output.length === 1);
   const workerUrl = (await state(page)).workerUrl;
   await click(page, '[data-page="external"]');
-  await click(page, '[data-action="external-disable"]');
+  await page.evaluate(() => savePreferences({ external_enabled: false }));
   await page.evaluate(() => preferenceQueue);
   await page.waitForFunction(() => app.page === 'flags');
   await click(page, '[data-page="lua"]');

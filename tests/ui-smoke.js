@@ -659,7 +659,7 @@
     bridge.get_state = (...args) => new Promise(resolve => { releaseEnabledPoll = async () => resolve(await currentGetState(...args)); });
     await finishEnabling();
     await new Promise(resolve => setTimeout(resolve, 0));
-    check(app.external.enabled && document.querySelector('[data-action="external-disable"]')?.textContent.trim() === 'Disable' && !document.querySelector('[data-action="external-enable"]') && !externalNavigation.hidden,
+    check(app.external.enabled && !!document.querySelector('[data-external-command="refresh"]') && !document.querySelector('[data-action="external-disable"],[data-action="external-enable"]') && !externalNavigation.hidden,
       'Yes updates the External page before a slow state poll finishes');
     bridge.get_state = currentGetState;
     await releaseEnabledPoll();
@@ -667,7 +667,7 @@
     bridge.save_preferences = persistPreferences;
     check(model.settings.auto_update && model.settings.external_enabled && model.external.acknowledged, 'Yes persists acceptance and enables External');
     check(!Object.hasOwn(model.settings, 'in_game_ui') && !Object.hasOwn(app.settings, 'in_game_ui'), 'enabling External never restores the removed In-Game UI preference');
-    check(document.querySelector('[data-action="external-disable"]')?.textContent.trim() === 'Disable' && !document.querySelector('[data-action="external-enable"]'), 'enabled External page offers Disable instead of Enable External');
+    check(!!document.querySelector('[data-external-command="refresh"]') && !document.querySelector('[data-action="external-disable"],[data-action="external-enable"]'), 'enabled External page keeps Refresh offsets without enable or disable buttons');
     check(!externalNavigation.hidden && externalNavigation === externalNavigation.parentElement.firstElementChild && externalNavigation.nextElementSibling.dataset.page === 'flags', 'External navigation stays first, followed by FFlags after Yes');
     switchPage('external');
     await new Promise(resolve => setTimeout(resolve, 250));
@@ -736,25 +736,25 @@
     check(model.calls.beginAck === independentChallenges && model.calls.preferences === writesBeforeEnabledLua && externalView === null, 'Lua navigation keeps External consent and preferences intact while stopping its viewer');
     await savePreferences({ auto_update: false });
     switchPage('external');
-    document.querySelector('[data-action="external-disable"]').click();
+    await savePreferences({ external_enabled: false });
     await preferenceQueue;
     await poll(true);
     check(!model.settings.auto_update && !model.settings.external_enabled, 'both background features can be disabled');
-    check((await bridge.get_state()).settings.external_enabled === false && !Object.hasOwn(model.settings, 'synenter'), 'Disable persists External off without an unlock preference');
-    check(app.page === 'flags' && content.querySelector('h1')?.textContent === 'FFlags' && !document.querySelector('[data-action="external-enable"],[data-action="external-disable"]'), 'Disable returns to FFlags without adding an enable button');
+    check((await bridge.get_state()).settings.external_enabled === false && !Object.hasOwn(model.settings, 'synenter'), 'preferences persist External off without an unlock preference');
+    check(app.page === 'flags' && content.querySelector('h1')?.textContent === 'FFlags' && !document.querySelector('[data-action="external-enable"],[data-action="external-disable"]'), 'disabling through preferences returns to FFlags without adding an enable button');
     check(externalView === null && model.calls.externalActive === false, 'disabling External stops viewer polling');
     const writesBeforeDisabledLua = model.calls.preferences;
     document.querySelector('[data-page="lua"]').click();
     check(app.page === 'lua' && document.getElementById('lua-source').value === 'print("standalone smoke draft")' && !document.querySelector('[data-lua-action="execute"]').disabled, 'Lua remains accessible with its draft and local Execute after External is disabled');
-    check(!model.settings.external_enabled && !model.external.enabled && model.calls.preferences === writesBeforeDisabledLua && model.calls.beginAck === independentChallenges, 'opening Lua after Disable never re-enables External or repeats consent');
+    check(!model.settings.external_enabled && !model.external.enabled && model.calls.preferences === writesBeforeDisabledLua && model.calls.beginAck === independentChallenges, 'opening Lua with External disabled never re-enables it or repeats consent');
     switchPage('flags');
     externalNavigation.click();
     check(app.page === 'external' && !externalNavigation.hidden && getComputedStyle(externalNavigation).display !== 'none' && document.getElementById('external-idle')?.textContent === 'Opening External…', 'disabled External stays visible and starts enabling on explicit navigation');
     const savedChallenges = model.calls.beginAck;
     await preferenceQueue;
     check(model.settings.external_enabled && model.calls.beginAck === savedChallenges && !app.modal, 'saved acceptance skips repeated confirmation dialogs');
-    check(!!document.querySelector('[data-action="external-disable"]') && luaModel.source === 'print("standalone smoke draft")', 're-enabling External restores Disable and preserves the standalone Lua draft');
-    document.querySelector('[data-action="external-disable"]').click();
+    check(!!document.querySelector('[data-external-command="refresh"]') && !document.querySelector('[data-action="external-disable"]') && luaModel.source === 'print("standalone smoke draft")', 're-enabling External preserves Refresh offsets and the standalone Lua draft');
+    await savePreferences({ external_enabled: false });
     await preferenceQueue;
     check(!model.settings.external_enabled && !model.external.enabled && luaModel.source === 'print("standalone smoke draft")', 'disabling External again preserves the standalone Lua draft');
     switchPage('settings');

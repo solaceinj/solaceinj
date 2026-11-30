@@ -63,6 +63,17 @@ class DesktopOnlyTests(unittest.TestCase):
         self.assertTrue(bridge.close_window()['ok'])
         app.window.destroy.assert_called_once()
 
+    def test_browser_external_controls_match_the_native_defaults_and_schema(self):
+        html = (ROOT / 'ui.html').read_text(encoding='utf-8')
+        data = html.split('<script type="application/json" id="browser-external-data">', 1)[1].split('</script>', 1)[0]
+        snapshot = json.loads(data)
+        self.assertEqual(snapshot['settings'], solace.default_external_settings())
+        self.assertEqual(snapshot['schema'], [group for group in solace.external_ui_schema()
+            if group['tab'] != 'settings'])
+        native = solace.render_html()
+        self.assertIn('window.solaceNative = true;', native)
+        self.assertNotIn('window.solaceNative = false;', native)
+
     def test_runtime_contains_no_renderer_import_or_keyboard_listener(self):
         tree = ast.parse((ROOT / 'solace.py').read_text(encoding='utf-8'))
         imports = []

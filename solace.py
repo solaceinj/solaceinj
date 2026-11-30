@@ -6662,10 +6662,10 @@ def verify_lua_assets(resources):
 def load_lua_assets():
     return verify_lua_assets(RESOURCES)
 
-def render_html(settings=None, initial_page='flags'):
+def render_html(settings=None, initial_page='external'):
     html = (RESOURCES / 'ui.html').read_text(encoding='utf-8')
-    initial_page = initial_page if initial_page in ('external', 'lua') else 'flags'
-    html = html.replace("window.solaceInitialPage = 'flags';", 'window.solaceInitialPage = ' + json.dumps(initial_page) + ';')
+    initial_page = initial_page if initial_page in ('flags', 'external', 'lua') else 'external'
+    html = html.replace("window.solaceInitialPage = 'external';", 'window.solaceInitialPage = ' + json.dumps(initial_page) + ';')
     settings = settings if isinstance(settings, dict) else {}
     theme = settings.get('theme') if settings.get('theme') in (*THEMES, 'custom') else 'dark'
     preferences = {'theme': theme, 'snow': True, 'wallpaper': DEFAULT_WALLPAPER, 'wallpaper_name': DEFAULT_WALLPAPER_NAME, 'custom_color': '', 'menu_opacity': 1.0}
@@ -8620,7 +8620,7 @@ def prepare_wine_webview(webview):
     loader = Path(webview.__file__).resolve().parent / 'lib' / 'runtimes' / architecture / 'native' / 'WebView2Loader.dll'
     return ctypes.WinDLL(str(loader))
 
-def main(initial_page='flags', directory=None):
+def main(initial_page='external', directory=None):
     directory = Path(directory if directory is not None else data_directory())
     page_request = directory / 'launch-page.json'
     if initial_page == 'external':

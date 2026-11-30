@@ -63,8 +63,8 @@ class ExternalLaunchTests(unittest.TestCase):
 
     def test_plain_launch_keeps_default_page(self):
         solace.main(directory=self.root)
-        self.assertEqual(self.mocks['render_html'].call_args.kwargs, {'initial_page': 'flags'})
-        self.window.run_js.assert_not_called()
+        self.assertEqual(self.mocks['render_html'].call_args.kwargs, {'initial_page': 'external'})
+        self.window.run_js.assert_called_once_with('switchPage("external");')
         self.assertFalse(self.request.exists())
 
     def test_desktop_launch_uses_solace_title_and_starts_no_menu(self):
@@ -83,7 +83,7 @@ class ExternalLaunchTests(unittest.TestCase):
             self.instance.listen.call_args.args[0]()
 
         self.after_start = existing
-        solace.main(directory=self.root)
+        solace.main(initial_page='flags', directory=self.root)
         self.assertEqual(self.mocks['SingleInstance'].call_args_list, [call(self.root), call(self.root)])
         self.mocks['Api'].assert_called_once()
         self.webview.create_window.assert_called_once()
@@ -94,7 +94,7 @@ class ExternalLaunchTests(unittest.TestCase):
 
     def test_stale_page_request_is_discarded(self):
         solace.atomic_json(self.request, {'page': 'external', 'created': solace.time.time() - 60})
-        solace.main(directory=self.root)
+        solace.main(initial_page='flags', directory=self.root)
         self.window.run_js.assert_not_called()
         self.assertFalse(self.request.exists())
 
@@ -104,7 +104,7 @@ class ExternalLaunchTests(unittest.TestCase):
             self.instance.listen.call_args.args[0]()
 
         self.after_start = invalid
-        solace.main(directory=self.root)
+        solace.main(initial_page='flags', directory=self.root)
         self.window.run_js.assert_not_called()
         self.app.desktop.restore.assert_called_once()
         self.assertFalse(self.request.exists())
@@ -112,11 +112,12 @@ class ExternalLaunchTests(unittest.TestCase):
 
 class ExternalInitialPageTests(unittest.TestCase):
     def test_render_html_selects_only_supported_initial_page(self):
-        for page, expected in (('external', 'external'), ('lua', 'lua'), ('flags', 'flags'), ('unsupported', 'flags')):
+        self.assertIn('window.solaceInitialPage = "external";', solace.render_html())
+        for page, expected in (('external', 'external'), ('lua', 'lua'), ('flags', 'flags'), ('unsupported', 'external')):
             with self.subTest(page=page):
                 html = solace.render_html(initial_page=page)
                 self.assertIn('window.solaceInitialPage = "' + expected + '";', html)
-                self.assertNotIn("window.solaceInitialPage = 'flags';", html)
+                self.assertNotIn("window.solaceInitialPage = 'external';", html)
 
 
 if __name__ == '__main__':
