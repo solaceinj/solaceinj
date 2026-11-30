@@ -464,7 +464,7 @@
     const topSettings = [...document.querySelectorAll('.card')].filter(card => card.querySelector('h2'));
     check(topSettings.slice(0, 3).map(card => card.querySelector('h2').textContent.trim()).join('|') === 'Appearance|Updates|Offsets', 'Appearance, Updates and Offsets retain their settings order');
     const topRects = topSettings.slice(0, 3).map(card => card.getBoundingClientRect());
-    check(Math.abs(topRects[0].top - topRects[1].top) < 1 && topRects[1].left > topRects[0].right && topRects[2].top >= Math.max(topRects[0].bottom, topRects[1].bottom), 'settings panels use two aligned compact columns');
+    check(Math.abs(topRects[0].top - topRects[1].top) < 1 && Math.abs(topRects[0].bottom - topRects[1].bottom) < 1 && topRects[1].left > topRects[0].right && topRects[2].top >= topRects[0].bottom, 'settings panels use two aligned compact columns');
     customize.open = true;
     await loadWallpapers();
     check(document.getElementById('menu-opacity-value').textContent === '1.00', 'window opacity defaults to 1.00');
@@ -474,7 +474,8 @@
     check(!document.getElementById('wallpaper-name') && !content.textContent.includes('Current:'), 'Customize omits the current wallpaper caption');
     const appearance = [...document.querySelectorAll('.card')].find(card => card.querySelector('h2')?.textContent === 'Appearance');
     const windows = topSettings.find(card => card.querySelector('h2').textContent.trim() === 'Windows');
-    check(!!appearance && !!windows && windows.getBoundingClientRect().top >= Math.max(...topRects.map(rect => rect.bottom)) - 1, 'Windows settings follow the first row of cards');
+    const windowsRect = windows?.getBoundingClientRect();
+    check(!!appearance && !!windowsRect && Math.abs(windowsRect.top - topRects[2].top) < 1 && Math.abs(windowsRect.bottom - topRects[2].bottom) < 1 && Math.abs(windowsRect.left - topRects[1].left) < 1, 'Windows settings align with Offsets below the first row of cards');
     const saved = await bridge.import_wallpaper('test-wallpaper.png', 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFAAI/ScLttAAAAABJRU5ErkJggg==');
     await loadWallpapers(true);
     check(saved.ok && document.querySelectorAll('#wallpaper-grid .wallpaper-item.selected').length === 1, 'saved wallpaper shows as selected');

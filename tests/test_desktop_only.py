@@ -146,6 +146,7 @@ class DesktopOnlyTests(unittest.TestCase):
         store = solace.ExternalSettings(legacy)
         store.update(acknowledged=True, enabled=True, world={'writes': False})
         solace.atomic_json(legacy / 'external' / 'runtime.json', {'pid': 1234})
+        solace.atomic_json(legacy / 'external' / 'offsets' / 'stale.json', {'unused': True})
         before = {path.relative_to(legacy): path.read_bytes() for path in legacy.rglob('*') if path.is_file()}
         with patch.object(solace.sys, 'platform', 'linux'), patch.dict(solace.os.environ, {'XDG_CONFIG_HOME': str(self.root)}):
             migrated = solace.data_directory()
@@ -163,6 +164,7 @@ class DesktopOnlyTests(unittest.TestCase):
         self.assertTrue(solace.ExternalSettings(migrated).read()['acknowledged'])
         self.assertFalse(solace.ExternalSettings(migrated).read()['world']['writes'])
         self.assertFalse((migrated / 'external' / 'runtime.json').exists())
+        self.assertFalse((migrated / 'external' / 'offsets').exists())
         self.assertEqual(before, {path.relative_to(legacy): path.read_bytes() for path in legacy.rglob('*') if path.is_file()})
 
     def test_existing_solace_profile_wins_and_windows_uses_localappdata(self):

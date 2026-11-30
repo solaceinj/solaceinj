@@ -158,6 +158,85 @@ function cleaned(result) {
 const tests = [];
 const test = (name, body) => tests.push({ name, body });
 
+test('External keeps compact theme-aware tabs and independent scrolling columns on mobile', async page => {
+  await page.setViewportSize({ width: 395, height: 539 });
+  const originalTheme = await page.evaluate(() => Object.fromEntries(
+    ['--bg', '--panel', '--raised', '--accent'].map(name => [name,
+      getComputedStyle(document.body).getPropertyValue(name).trim()])));
+  await page.evaluate(() => {
+    externalModel.schema = ['Aim', 'Visuals'].map((title, column) => {
+      const controls = column === 0 ? [
+        { field: 'aim.enabled', label: 'Enabled', kind: 'bool' },
+        { field: 'aim.key', label: 'Activation', kind: 'key' },
+        { field: 'aim.part', label: 'Hit Part', kind: 'choice', choices: [
+          { label: 'Head', value: 'Head' },
+          { label: 'Body', value: 'Body' },
+        ] },
+        { field: 'aim.fov', label: 'Distance', kind: 'number', minimum: 1, maximum: 200, step: 1 },
+      ] : [];
+      controls.push(...Array.from({ length: column === 0 ? 16 : 20 }, (_, index) => ({
+        field: `ui${column}.option${index}`,
+        label: `Option ${index + 1}`,
+        kind: 'bool',
+      })));
+      return { tab: 'visuals', title, controls };
+    });
+    externalModel.tab = 'visuals';
+    switchPage('external');
+  });
+  const result = await page.evaluate(() => {
+    const tabs = document.querySelector('.external-tabs');
+    const controls = document.getElementById('external-body');
+    const grid = controls.querySelector('.external-controls');
+    const columns = [...controls.querySelectorAll('.external-column')];
+    const content = document.getElementById('content');
+    return {
+      tabLabels: [...tabs.querySelectorAll('[role="tab"]')].map(tab => tab.textContent.trim()),
+      tabOverflow: tabs.scrollWidth > tabs.clientWidth,
+      theme: Object.fromEntries(['--bg', '--panel', '--raised', '--accent'].map(name => [name,
+        getComputedStyle(document.body).getPropertyValue(name).trim()])),
+      rows: columns.map(column => ({
+        name: column.getAttribute('aria-label'),
+        focusable: column.tabIndex === 0,
+        overflows: column.scrollHeight > column.clientHeight,
+        dimensions: [column.scrollHeight, column.clientHeight, column.getBoundingClientRect().height],
+        controls: column.querySelectorAll('[data-external-field]').length,
+        heading: column.querySelector('.external-card h2')?.textContent.trim(),
+      })),
+      externalSize: [controls.scrollHeight, controls.clientHeight, controls.getBoundingClientRect().height],
+      contentSize: [content.scrollWidth, content.clientWidth, content.scrollHeight, content.clientHeight],
+      bodyOverflow: controls.scrollHeight > controls.clientHeight,
+      pageOverflow: content.scrollWidth > content.clientWidth,
+      layout: {
+        body: [controls.clientHeight, getComputedStyle(controls).display, getComputedStyle(controls).flex],
+        grid: [grid.clientHeight, getComputedStyle(grid).display],
+      },
+    };
+  });
+  assert.deepEqual(result.tabLabels, ['Visuals', 'Combat', 'World', 'Players', 'Explorer']);
+  assert.equal(result.tabOverflow, true, JSON.stringify(result));
+  assert.deepEqual(result.theme, originalTheme);
+  assert.deepEqual(result.rows.map(column => column.heading), ['Aim', 'Visuals']);
+  assert.ok(result.rows.every(column => column.focusable && column.overflows && column.controls === 20
+    && column.dimensions[1] > 0 && column.dimensions[2] > 0), JSON.stringify(result));
+  assert.equal(result.layout.body[1], 'flex');
+  assert.equal(result.layout.grid[0], result.externalSize[1]);
+  assert.equal(result.bodyOverflow, false);
+  assert.equal(result.pageOverflow, false);
+  await page.evaluate(() => {
+    const tabs = document.querySelector('.external-tabs');
+    tabs.scrollLeft = tabs.scrollWidth;
+  });
+  const scroll = await page.locator('.external-tabs').evaluate(element => ({
+    left: element.scrollLeft,
+    max: element.scrollWidth - element.clientWidth,
+  }));
+  assert.equal(scroll.left, scroll.max, JSON.stringify(scroll));
+  assert.ok(scroll.max > 0, JSON.stringify(scroll));
+  await page.locator('.external-tabs').evaluate(element => { element.scrollLeft = 0; });
+  await page.waitForTimeout(200);
+});
+
 test('FFlags browse shows offsets and source defaults with bounded searchable rows', async page => {
   await page.evaluate(() => {
     const entries = Array.from({ length: 1000 }, (_, index) => ({
@@ -286,16 +365,19 @@ test('Solace branding, standalone Lua VM placement and shared main navigation', 
   assert.equal(result.discordAction, true);
 });
 
-test('compact navigation keeps labels visible and scrolls below the title actions', async page => {
+test('compact navigation centers labels, keeps the brand left and scrolls below the title actions', async page => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const alignment = await page.evaluate(() => {
     const nav = document.querySelector('.nav').getBoundingClientRect();
     const actions = document.querySelector('.window-actions').getBoundingClientRect();
+    const brand = document.querySelector('.titlebrand').getBoundingClientRect();
     const buttons = [...document.querySelectorAll('.navbtn')].map(button => button.getBoundingClientRect());
-    return { navLeft: nav.left, buttonsLeft: buttons[0].left, navTop: nav.top, actionsBottom: actions.bottom,
+    return { navCenter: (nav.left + nav.right) / 2, buttonsCenter: (buttons[0].left + buttons.at(-1).right) / 2,
+      navLeft: nav.left, brandLeft: brand.left, navTop: nav.top, actionsBottom: actions.bottom,
       titleHeight: document.querySelector('.titlebar').getBoundingClientRect().height };
   });
-  assert(Math.abs(alignment.navLeft - alignment.buttonsLeft) <= 2, JSON.stringify(alignment));
+  assert(Math.abs(alignment.navCenter - alignment.buttonsCenter) <= 1, JSON.stringify(alignment));
+  assert(Math.abs(alignment.navLeft - alignment.brandLeft) <= 1, JSON.stringify(alignment));
   assert(alignment.navTop >= alignment.actionsBottom, JSON.stringify(alignment));
   assert(alignment.titleHeight <= 64, JSON.stringify(alignment));
   const navigation = await page.evaluate(() => [...document.querySelectorAll('.navbtn')].map(button => {
@@ -356,7 +438,9 @@ test('compact navigation keeps labels visible and scrolls below the title action
   await page.setViewportSize({ width: 395, height: 539 });
   assert(await page.evaluate(() => {
     const nav = document.querySelector('.nav');
-    return nav.scrollWidth > nav.clientWidth && document.documentElement.scrollWidth <= innerWidth;
+    const first = nav.firstElementChild.getBoundingClientRect();
+    return nav.scrollWidth > nav.clientWidth && document.documentElement.scrollWidth <= innerWidth
+      && Math.abs(first.left - nav.getBoundingClientRect().left) <= 1;
   }));
   await page.locator('.navbtn[data-page="settings"]').focus();
   assert(await page.evaluate(() => {
@@ -443,11 +527,22 @@ test('compact External panels retain working sliders, switches, bindings and key
   assert(Number(await slider.inputValue()) > 330);
   await page.waitForFunction(() => uiTest.calls.externalSettings.some(call => call.field === 'aim.fov' && call.value > 330));
   await page.setViewportSize({ width: 395, height: 300 });
+  await page.locator('.external-column').evaluateAll(columns => {
+    columns.forEach(column => { column.scrollTop = 0; });
+  });
   const before = await page.locator('.page-external > .external-tabs').boundingBox();
-  await page.evaluate(() => { document.getElementById('external-body').scrollTop = 10000; });
+  await page.locator('.external-column').first().focus();
+  await page.keyboard.press('End');
+  await page.waitForFunction(() => document.querySelector('.external-column').scrollTop > 0);
   const after = await page.locator('.page-external > .external-tabs').boundingBox();
   assert.equal(before.y, after.y);
-  assert(await page.evaluate(() => document.getElementById('external-body').scrollTop > 0));
+  const scroll = await page.evaluate(() => ({
+    columns: [...document.querySelectorAll('.external-column')].map(column => column.scrollTop),
+    body: document.getElementById('external-body').scrollTop,
+  }));
+  assert(scroll.columns[0] > 0, JSON.stringify(scroll));
+  assert.equal(scroll.columns[1], 0, JSON.stringify(scroll));
+  assert.equal(scroll.body, 0, JSON.stringify(scroll));
 });
 
 test('Solace appearance defaults, title actions and theme logos follow the selected palette', async page => {
@@ -481,7 +576,7 @@ test('Solace appearance defaults, title actions and theme logos follow the selec
   assert.equal(result.defaults.wallpaper_name, 'Light Grid');
   assert.deepEqual(result.actions, ['credits', 'discord', 'minimize', 'close']);
   assert.equal(result.expanded, true);
-  assert(result.sections.indexOf('Customize') < result.sections.indexOf('Windows'));
+  assert.deepEqual(result.sections, ['Appearance', 'Updates', 'Offsets', 'Windows', 'Customize']);
   assert(result.themes.includes('solace'));
   assert.equal(result.themes.includes('pur' + 'ple'), false);
   assert.equal(result.monochrome, true);

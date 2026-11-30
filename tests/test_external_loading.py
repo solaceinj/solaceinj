@@ -10,6 +10,7 @@ import threading
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
+import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import solace
@@ -80,6 +81,20 @@ class ExternalLoadingTimeoutTests(unittest.TestCase):
         self.engine.tick(50)
         self.assertEqual(self.engine.snapshot()['state'], 'loading')
         self.assertEqual(self.engine.loading_started_at, 50)
+
+    def test_noncanonical_loaded_flag_uses_a_validated_camera_snapshot(self):
+        address = self.process.datamodel + self.process.offset('DataModel', 'GameLoaded')
+        for value in (2, 255):
+            self.process.set(address, value, 'B')
+            self.engine.tick(1 if value == 2 else 1.04)
+            self.assertEqual(self.engine.snapshot()['state'], 'ready')
+            self.assertEqual(len(self.engine.snapshot()['entities']), 2)
+            self.assertEqual(self.process.writes, [])
+        self.process.set(address, 2, 'B')
+        self.process.write(self.process.visual + self.process.offset('VisualEngine', 'ViewMatrix'), bytes(64))
+        self.engine.tick(2)
+        self.assertEqual(self.engine.snapshot()['state'], 'loading')
+        self.assertEqual(self.engine.snapshot()['entities'], ())
 
     def test_new_loading_stage_resets_timeout(self):
         self.clear_roots()
@@ -364,7 +379,7 @@ class ExternalRootReadTests(unittest.TestCase):
 
     def test_name_zero_container_profile_remains_valid(self):
         profile = copy.deepcopy(self.process.profile)
-        profile['version'] = 'version-2c6fd5e09aaf4cfa'
+        profile['version'] = 'version-' + uuid.uuid4().hex
         content = '\n'.join([profile['version'], *(f'namespace {group} {{'
             + ''.join(f'uintptr_t {name}=0x{value:x};' for name, value in fields.items())
             + '}' for group, fields in profile['offsets'].items())])
@@ -408,6 +423,38 @@ class ExternalLoadingStateTests(unittest.TestCase):
         self.assertIsNone(observed[0]['local'])
         self.assertEqual(self.status()['state'], 'ready')
         self.assertEqual(self.engine.snapshot()['state'], 'ready')
+
+    def test_detected_versions_download_to_temp_and_shutdown_cleans_them(self):
+        replacement = FIXTURES['ExternalFixture']()
+        for process in (self.process, replacement):
+            version = 'version-' + uuid.uuid4().hex
+            process.identity['version'] = version
+            process.profile['version'] = version
+        replacement.pid += 1
+        config = solace.default_external_settings()
+        config.update(enabled=True, acknowledged=True)
+        config['world']['writes'] = False
+        engine = solace.ExternalEngine(self.directory.name, config,
+            process_factory=lambda pid: self.process if pid == self.process.pid else replacement)
+        self.addCleanup(engine.shutdown)
+        get = Mock(side_effect=[FIXTURES['Response'](json.dumps(process.profile))
+            for process in (self.process, replacement)])
+        engine.profiles.get = get
+        root = engine.profiles.directory.parent
+        for tick, process in enumerate((self.process, replacement), start=1):
+            engine.focus(focused=True, pid=process.pid, size=(400, 300), cursor=(200, 150), blocked=False)
+            engine.tick(tick * 3)
+            self.assertEqual(engine.snapshot()['state'], 'ready')
+            self.assertEqual(engine.memory.profile['version'], process.identity['version'])
+            self.assertTrue((engine.profiles.directory / (process.identity['version'] + '.json')).is_file())
+        self.assertEqual([call.args[0] for call in get.call_args_list], [
+            solace.EXTERNAL_OFFSET_URL.rsplit('/', 1)[0] + '/' + process.identity['version'] + '/offsets.hpp'
+            for process in (self.process, replacement)])
+        self.assertFalse((Path(self.directory.name) / 'external' / 'offsets').exists())
+        self.assertEqual(self.process.closed, 1)
+        engine.shutdown()
+        self.assertFalse(root.exists())
+        self.assertEqual(replacement.closed, 1)
 
     def test_changed_process_version_drops_old_profile_before_reading(self):
         self.engine.tick(1)
@@ -485,6 +532,7 @@ class ExternalLoadingStateTests(unittest.TestCase):
 
     def test_slow_cached_refresh_keeps_frames_and_manual_values(self):
         store = solace.ExternalProfileStore(self.directory.name)
+        self.addCleanup(store.close)
         store.save(self.process.profile)
         store.attempted[self.process.profile['version']] = solace.time.monotonic()
         self.engine.profiles = store
@@ -536,6 +584,7 @@ class ExternalLoadingStateTests(unittest.TestCase):
             return FIXTURES['Response'](json.dumps(changed))
 
         store = solace.ExternalProfileStore(self.directory.name, get=fetch)
+        self.addCleanup(store.close)
         path = store.save(self.process.profile)
         pending = None
         try:
@@ -565,6 +614,7 @@ class ExternalLoadingStateTests(unittest.TestCase):
             return FIXTURES['Response'](json.dumps(changed))
 
         store = solace.ExternalProfileStore(self.directory.name, get=fetch)
+        self.addCleanup(store.close)
         store.save(self.process.profile)
         store.attempted[changed['version']] = solace.time.monotonic()
         self.engine.profiles = store
@@ -615,6 +665,7 @@ class ExternalLoadingStateTests(unittest.TestCase):
                     return FIXTURES['Response'](json.dumps(changed))
 
                 store = solace.ExternalProfileStore(self.directory.name, get=Mock(side_effect=fetch))
+                self.addCleanup(store.close)
                 store.save(self.process.profile)
 
                 def read():
@@ -777,12 +828,14 @@ class ExternalImageVersionTests(unittest.TestCase):
         return process.identity
 
     def test_nearest_complete_version_directory_wins(self):
-        path = r'C:\version-deadbeef\Roblox\Versions\version-2c6fd5e09aaf4cfa\RobloxPlayerBeta.exe'
-        self.assertEqual(self.identity(path)['version'], 'version-2c6fd5e09aaf4cfa')
+        version = 'version-' + uuid.uuid4().hex
+        path = 'C:/version-deadbeef/Roblox/Versions/' + version + '/RobloxPlayerBeta.exe'
+        self.assertEqual(self.identity(path)['version'], version)
 
     def test_version_directory_is_case_insensitive(self):
-        path = r'C:\Roblox\VERSION-2C6FD5E09AAF4CFA\RobloxPlayerBeta.exe'
-        self.assertEqual(self.identity(path)['version'], 'version-2c6fd5e09aaf4cfa')
+        version = 'version-' + uuid.uuid4().hex
+        path = 'C:/Roblox/' + version.upper() + '/RobloxPlayerBeta.exe'
+        self.assertEqual(self.identity(path)['version'], version)
 
     def test_embedded_and_suffixed_substrings_are_ignored(self):
         paths = (r'C:\prefix-version-deadbeef\RobloxPlayerBeta.exe',

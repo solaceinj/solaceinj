@@ -9,21 +9,26 @@ import tempfile
 import threading
 import unittest
 from unittest.mock import MagicMock, Mock, patch
+import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import solace
 
 
+def fixture_profile():
+    tree = ast.parse(Path(solace.__file__).read_text(encoding='utf-8'))
+    function = next(node for node in tree.body if isinstance(node, ast.FunctionDef)
+        and node.name == 'run_tests')
+    assignment = next(node for node in function.body if isinstance(node, ast.Assign)
+        and any(isinstance(target, ast.Name) and target.id == 'EXTERNAL_FIXTURE_PROFILE'
+            for target in node.targets))
+    return ast.literal_eval(assignment.value)
+
+
 class ExternalVersionTokenTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        tree = ast.parse(Path(solace.__file__).read_text(encoding='utf-8'))
-        function = next(node for node in tree.body if isinstance(node, ast.FunctionDef)
-            and node.name == 'run_tests')
-        assignment = next(node for node in function.body if isinstance(node, ast.Assign)
-            and any(isinstance(target, ast.Name) and target.id == 'EXTERNAL_FIXTURE_PROFILE'
-                for target in node.targets))
-        cls.profile = ast.literal_eval(assignment.value)
+        cls.profile = fixture_profile()
 
     def headers(self, metadata):
         external = '\n'.join([metadata, *(f'namespace {group} {{'
@@ -93,6 +98,7 @@ class ExternalVersionTokenTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             store = solace.ExternalProfileStore(directory, get=fetch)
+            self.addCleanup(store.close)
             self.assertEqual(store.document(version), solace.validate_external_profile(self.profile))
             self.assertEqual(calls, [f'https://offsets.imtheo.lol/{version}/offsets.hpp',
                 f'https://offsets.imtheo.lol/{version}/offsets.json'])
@@ -113,6 +119,7 @@ class ExternalVersionTokenTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             store = solace.ExternalProfileStore(directory, get=fetch)
+            self.addCleanup(store.close)
             with self.assertRaisesRegex(ValueError, 'Offsets unavailable for Roblox ' + version):
                 store.document(version)
             self.assertEqual(len(calls), 2)
@@ -130,10 +137,116 @@ class ExternalVersionTokenTests(unittest.TestCase):
         wrong['version'] = 'version-deadbeef'
         with tempfile.TemporaryDirectory() as directory:
             store = solace.ExternalProfileStore(directory, get=get)
+            self.addCleanup(store.close)
             store.cached[self.profile['version']] = wrong
             self.assertEqual(store.document(self.profile['version'], background=True)['version'],
                 self.profile['version'])
             get.assert_called_once()
+
+
+class ExternalSessionOffsetTests(unittest.TestCase):
+    def setUp(self):
+        self.profile = fixture_profile()
+        self.profile['version'] = 'version-' + uuid.uuid4().hex
+        self.persistent = tempfile.TemporaryDirectory()
+        self.addCleanup(self.persistent.cleanup)
+
+    def store(self, get=None):
+        store = solace.ExternalProfileStore(self.persistent.name, get=get)
+        self.addCleanup(store.close)
+        return store
+
+    def response(self):
+        response = solace.requests.Response()
+        response.status_code = 200
+        response._content = json.dumps(self.profile).encode('utf-8')
+        response._content_consumed = True
+        return response
+
+    def test_detected_version_download_uses_an_isolated_system_temp_directory(self):
+        get = Mock(side_effect=lambda *args, **kwargs: self.response())
+        store = self.store(get)
+        profile = store.document(self.profile['version'])
+        self.assertEqual(profile, self.profile)
+        self.assertEqual(store.directory.parent.parent, Path(tempfile.gettempdir()))
+        self.assertFalse(store.directory.is_relative_to(Path(self.persistent.name)))
+        self.assertTrue((store.directory / (profile['version'] + '.json')).is_file())
+        self.assertFalse((Path(self.persistent.name) / 'external' / 'offsets').exists())
+        self.assertEqual(get.call_args.args[0],
+            solace.EXTERNAL_OFFSET_URL.rsplit('/', 1)[0] + '/' + profile['version'] + '/offsets.hpp')
+        self.assertEqual(store.document(profile['version']), profile)
+        get.assert_called_once()
+
+    def test_restarted_session_ignores_previous_and_persistent_offsets(self):
+        first = self.store(Mock(side_effect=lambda *args, **kwargs: self.response()))
+        first.document(self.profile['version'])
+        legacy = Path(self.persistent.name) / 'external' / 'offsets' / (self.profile['version'] + '.json')
+        solace.atomic_json(legacy, self.profile)
+        get = Mock(side_effect=solace.requests.ConnectionError('offline'))
+        second = self.store(get)
+        self.assertNotEqual(first.directory, second.directory)
+        with self.assertRaises(solace.requests.ConnectionError):
+            second.document(self.profile['version'])
+        self.assertEqual(get.call_count, 2)
+        self.assertEqual(second.cached, {})
+        self.assertFalse(second.directory.exists())
+
+    def test_close_removes_only_session_files_and_rejects_further_use(self):
+        marker = Path(self.persistent.name) / 'settings.json'
+        marker.write_text('{}', encoding='utf-8')
+        store = self.store(Mock(side_effect=lambda *args, **kwargs: self.response()))
+        store.document(self.profile['version'])
+        root = store.directory.parent
+        self.assertTrue(root.is_dir())
+        store.close()
+        store.close()
+        self.assertFalse(root.exists())
+        self.assertEqual(marker.read_text(encoding='utf-8'), '{}')
+        self.assertEqual(store.cached, {})
+        for operation in (lambda: store.document(self.profile['version']), lambda: store.save(self.profile)):
+            with self.assertRaisesRegex(RuntimeError, 'Download cancelled'):
+                operation()
+        self.assertFalse(root.exists())
+
+    def test_close_during_download_cannot_recreate_session_files(self):
+        entered = threading.Event()
+        release = threading.Event()
+
+        def fetch(*args, **kwargs):
+            entered.set()
+            if not release.wait(3):
+                raise RuntimeError('Fixture wait expired')
+            return self.response()
+
+        store = self.store(fetch)
+        store.save(self.profile)
+        root = store.directory.parent
+        pending = None
+        try:
+            self.assertEqual(store.document(self.profile['version'], background=True), self.profile)
+            self.assertTrue(entered.wait(2))
+            with store.lock:
+                pending = store.pending[self.profile['version']]
+            store.close()
+            self.assertFalse(root.exists())
+        finally:
+            release.set()
+            if pending is not None:
+                with self.assertRaisesRegex(RuntimeError, 'Download cancelled'):
+                    pending.result(timeout=3)
+        self.assertFalse(root.exists())
+        self.assertEqual(store.cached, {})
+
+    def test_engine_cleanup_failure_still_removes_temp_offsets(self):
+        engine = solace.ExternalEngine(self.persistent.name)
+        self.addCleanup(engine.profiles.close)
+        engine.profiles.save(self.profile)
+        root = engine.profiles.directory.parent
+        engine.memory = Mock()
+        engine.memory.close.side_effect = OSError('Fixture cleanup failed')
+        with self.assertRaisesRegex(OSError, 'Fixture cleanup failed'):
+            engine.shutdown()
+        self.assertFalse(root.exists())
 
 
 class ExternalGeometryRegressionTests(unittest.TestCase):

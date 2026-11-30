@@ -76,6 +76,8 @@
     .nav { grid-row: 2; grid-column: 1 / -1; display: flex; align-items: stretch; justify-content: flex-start; gap: 1px; min-width: 0; padding: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; scrollbar-color: var(--line) transparent; overscroll-behavior-x: contain; }
     .nav::-webkit-scrollbar { height: 2px; }
     .navbtn { position: relative; min-width: max-content; height: 30px; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; padding: 0 11px; border: 0; border-bottom: 2px solid transparent; color: var(--dim); background: transparent; font-size: 10px; }
+    .navbtn:first-child { margin-left: auto; }
+    .navbtn:last-child { margin-right: auto; }
     .navbtn:hover, .navbtn:focus-visible { color: var(--text); background: var(--raised); }
     .navbtn.active { color: var(--text); border-bottom-color: var(--accent); background: var(--panel); }
     .navbtn svg { display: none; }
@@ -89,6 +91,8 @@
     .dot.bad { background: var(--red); }
     .workspace { min-width: 0; flex: 1; display: flex; flex-direction: column; }
     .content { min-height: 0; flex: 1; overflow: auto; padding: 12px; scrollbar-gutter: stable; }
+    .content.has-external-page { display: flex; flex-direction: column; overflow: hidden; }
+    .content.has-external-page > .page { width: 100%; min-width: 0; height: 100%; }
     .page { max-width: 1120px; margin: 0 auto; animation: enter .12s ease; }
     .pagehead { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 27px; margin-bottom: 10px; }
     .pagetitle { display: flex; align-items: center; gap: 10px; }
@@ -209,16 +213,25 @@
     .draft-list { max-height: 265px; overflow: auto; border: 1px solid var(--line); border-radius: 3px; min-height: 100px; }
     .draft-count { margin-top: 8px; font-size: 9px; color: var(--dim); }
     .preset-modal .modalbody { max-height: calc(100vh - 170px); overflow: auto; }
-    .settingsgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: start; }
+    .settingsgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: stretch; }
+    .settingsgrid > .card { min-width: 0; }
+    .settingsgrid .settingrow { min-height: 25px; }
     .settings-column { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
     .page-external { height: 100%; min-height: 0; display: flex; flex-direction: column; }
-    .page-external > .pagehead { flex-shrink: 0; }
-    .page-external > .pagehead .actions { justify-content: flex-end; }
-    .external-tabs { display: flex; flex: 0 0 auto; gap: 1px; flex-wrap: nowrap; min-width: 0; padding: 0; margin-bottom: 8px; border-bottom: 1px solid var(--line); background: var(--panel); overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; overscroll-behavior-x: contain; }
-    .external-tabs .filter { flex: 0 0 auto; min-width: 78px; min-height: 29px; padding: 4px 12px; border-radius: 0; border-bottom: 2px solid transparent; font-size: 10px; white-space: nowrap; }
-    .external-tabs .filter.active { border-bottom-color: var(--accent); background: var(--raised); color: var(--text); }
+    .page-external > .pagehead { flex-shrink: 0; min-height: 24px; margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+    .page-external > .pagehead .pagetitle h1 { font-size: 12px; }
+    .page-external > .pagehead .actions { justify-content: flex-end; gap: 5px; }
+    .page-external > .pagehead .actions .btn { min-height: 23px; padding: 2px 7px; }
+    .external-tabs { display: flex; flex: 0 0 auto; gap: 3px; flex-wrap: nowrap; min-width: 0; padding: 3px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; overscroll-behavior-x: contain; scroll-snap-type: x proximity; }
+    .external-tabs::-webkit-scrollbar { height: 3px; }
+    .external-tabs .filter { flex: 0 0 auto; min-width: 76px; min-height: 27px; padding: 4px 9px; border: 1px solid transparent; border-radius: var(--radius-sm); font-size: 10px; white-space: nowrap; scroll-snap-align: start; }
+    .external-tabs:not(.external-subtabs) .filter { flex: 1 0 auto; }
+    .external-tabs .filter:hover { background: var(--raised); color: var(--text); }
+    .external-tabs .filter.active { border-color: var(--line); background: var(--raised); color: var(--text); }
+    .external-tabs .filter:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
     .external-subtabs { position: sticky; top: 0; z-index: 3; background: var(--bg); }
     #external-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior-y: contain; scrollbar-gutter: stable; }
+    .page-external #external-body.has-controls { display: flex; flex-direction: column; overflow: hidden; }
     .lua-workspace { display: grid; gap: 16px; }
     .lua-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
     .lua-editor { display: block; width: 100%; min-height: 280px; padding: 16px; resize: vertical; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--field); font: 12px/1.65 var(--mono); tab-size: 4; white-space: pre; }
@@ -227,13 +240,16 @@
     .lua-output [data-kind="warn"] { color: var(--amber); }
     .lua-status[data-state="running"], .lua-status[data-state="queued"] { color: var(--accent-light); }
     .lua-status[data-state="error"] { color: var(--red); }
-    .external-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: start; }
-    .external-controls.single { grid-template-columns: minmax(0, 1fr); max-width: 556px; }
-    .external-column { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-    .external-card .cardhead { padding: 7px 9px; min-height: 29px; }
-    .external-card .cardbody { padding: 7px 9px 10px; }
-    .external-card .cardhead h2 { font-size: 10px; font-weight: 500; }
-    .external-control { min-width: 0; margin-bottom: 8px; gap: 4px; font-size: 10px; }
+    .external-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); flex: 1 1 0; height: 0; min-height: 0; gap: 10px; align-items: stretch; }
+    .external-controls.single { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); max-width: 556px; }
+    .external-column { min-width: 0; min-height: 0; height: 100%; display: flex; flex-direction: column; gap: 8px; overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+    .external-column::-webkit-scrollbar { width: 3px; }
+    .external-column:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+    .external-card { flex: 0 0 auto; border-radius: var(--radius); }
+    .external-card .cardhead { padding: 7px 9px; min-height: 29px; background: var(--raised); }
+    .external-card .cardbody { padding: 7px 9px 4px; }
+    .external-card .cardhead h2 { font-size: 10px; font-weight: 500; letter-spacing: .1px; }
+    .external-control { min-width: 0; margin-bottom: 6px; gap: 4px; font-size: 10px; }
     .external-control > label { color: var(--muted); }
     .external-control-choice, .external-control-number { display: flex; flex-direction: column; align-items: stretch; }
     .external-controls .select { width: 100%; max-width: none; min-width: 0; }
@@ -271,6 +287,11 @@
     .external-object small { color: var(--muted); font-size: 10px; }
     .external-player { width: 100%; text-align: left; background: transparent; color: var(--text); }
     .external-player[aria-selected=true] { color: var(--accent); }
+    #external-players th, #external-players td { width: auto; padding: 8px 10px; }
+    #external-players th:first-child, #external-players td:first-child { width: 36%; }
+    #external-players th:nth-child(3), #external-players td:nth-child(3) { width: 68px; }
+    #external-players th:last-child, #external-players td:last-child { width: 78px; }
+    #external-players td, #external-players .external-player { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     #external-live-status { color: var(--muted); font-size: 11px; }
     .cardhead { display: flex; align-items: center; gap: 8px; padding: 9px 11px; border-bottom: 1px solid var(--line); color: var(--muted); }
     .cardhead svg { width: 15px; height: 15px; }
@@ -436,9 +457,10 @@
       .pagehead { align-items: flex-start; flex-wrap: wrap; }
       .page-external .pagehead { gap: 5px; }
       .page-external .pagehead .actions { gap: 5px; }
-      .external-controls, .external-column { gap: 6px; }
+      .external-controls { gap: 7px; }
+      .external-column { gap: 6px; }
       .external-card .cardhead { padding: 6px 7px; }
-      .external-card .cardbody { padding: 6px 7px 8px; }
+      .external-card .cardbody { padding: 6px 7px 3px; }
       .external-inspector { grid-template-columns: minmax(0, 1fr); }
       .tabletoolbar { flex-wrap: wrap; }
       .tabletoolbar .search { width: 100%; }
@@ -996,6 +1018,7 @@ function render() {
   });
   const pages = { flags: flagsPage, browse: browsePage, external: externalPage, lua: luaWorkspacePage, presets: presetsPage, scc: presetsPage, community: communityPage, 'global-settings': globalSettingsPage, settings: settingsPage, credits: creditsPage, logs: logsPage };
   content.innerHTML = `<div class="page page-${app.page}">${pages[app.page]()}</div>`;
+  content.classList.toggle('has-external-page', app.page === 'external');
   if (app.page === 'flags') {
     renderRows();
   }
@@ -1225,6 +1248,7 @@ function settingsPage() {
       <p class="update-label" id="dump-status"></p><p class="update-label">Choose Local dump to use the offsets you saved.</p>
       <div class="hr"></div>${button('Check FFlags', 'validate')}
     </div></section>
+    <section class="card"><div class="cardhead"><h2>Windows</h2></div><div class="cardbody">${toggle('tray', 'Minimize to tray')}${toggle('startup', 'Run at startup')}${toggle('stream_proof', 'Stream Proof')}</div></section>
     <details class="card customize-card" open><summary class="cardhead"><h2>Customize</h2></summary><div class="cardbody customize-grid">
       <div id="wallpaper-controls" aria-busy="${app.wallpaperBusy}">
         <div class="settingrow"><span>Background photo</span><div class="actions"><button class="btn small" data-action="wallpaper-upload" ${app.wallpaperBusy ? 'disabled' : ''}>${icon('upload')}${app.wallpaperBusy ? 'Saving…' : 'Choose image'}</button><button class="btn small ghost" data-action="wallpaper-remove" ${app.wallpaperBusy || !app.settings.wallpaper ? 'disabled' : ''}>Remove</button></div></div>
@@ -1236,7 +1260,6 @@ function settingsPage() {
         <label class="settingrow"><span>Window opacity</span><div class="opacityrow"><input type="range" id="menu-opacity" min="0.5" max="1" step="0.01" value="${esc(app.settings.menu_opacity ?? 1)}" aria-label="Window opacity"><output id="menu-opacity-value">${Number(app.settings.menu_opacity ?? 1).toFixed(2)}</output></div></label>
       </div>
     </div></details>
-    <section class="card"><div class="cardhead"><h2>Windows</h2></div><div class="cardbody">${toggle('tray', 'Minimize to tray')}${toggle('startup', 'Run at startup')}${toggle('stream_proof', 'Stream Proof')}</div></section>
   </div>`;
 }
 
@@ -1364,8 +1387,9 @@ function mergePreferences(settings) {
 
 function externalPage() {
   if (!app.external.enabled) return head('External') + `<div class="empty" id="external-idle" role="status" aria-busy="${app.externalEnabling}">${externalIdleLabel()}</div>`;
+  const bodyClass = ['players', 'explorer'].includes(externalModel.tab) ? '' : 'has-controls';
   return head('External', '<span id="external-live-status"></span><span class="muted mono" id="external-live-version"></span><button class="btn" data-external-command="refresh">Refresh offsets</button><button class="btn ghost" data-action="external-disable">Disable</button>') +
-    `<div class="external-tabs" role="tablist" aria-label="External features">${externalTabs.map(([id, title]) => `<button class="filter ${externalModel.tab === id ? 'active' : ''}" id="external-tab-${id}" role="tab" aria-controls="external-body" aria-selected="${externalModel.tab === id}" tabindex="${externalModel.tab === id ? 0 : -1}" data-external-tab="${id}">${title}</button>`).join('')}</div><div id="external-body" role="tabpanel" aria-labelledby="external-tab-${externalModel.tab}" tabindex="0">${externalBody()}</div>`;
+    `<div class="external-tabs" role="tablist" aria-label="External features">${externalTabs.map(([id, title]) => `<button class="filter ${externalModel.tab === id ? 'active' : ''}" id="external-tab-${id}" role="tab" aria-controls="external-body" aria-selected="${externalModel.tab === id}" tabindex="${externalModel.tab === id ? 0 : -1}" data-external-tab="${id}">${title}</button>`).join('')}</div><div id="external-body" class="${bodyClass}" role="tabpanel" aria-labelledby="external-tab-${externalModel.tab}" tabindex="0">${externalBody()}</div>`;
 }
 
 function externalIdleLabel() {
@@ -1431,16 +1455,20 @@ function externalBody() {
   const columns = [[], []], heights = [0, 0];
   for (const group of groups) {
     const index = heights[0] <= heights[1] ? 0 : 1;
-    columns[index].push(externalCard(group));
+    columns[index].push({title: group.title, html: externalCard(group)});
     heights[index] += 46 + group.controls.reduce((height, control) => height + (control.kind === 'number' ? 47 : control.kind === 'choice' ? 43 : 25), 0);
   }
-  const panels = columns.filter(column => column.length).map(column => `<div class="external-column">${column.join('')}</div>`).join('');
+  const panels = columns.filter(column => column.length).map(column => {
+    const label = column.map(group => group.title).join(', ');
+    return `<div class="external-column" role="region" aria-label="${esc(label)}" tabindex="0">${column.map(group => group.html).join('')}</div>`;
+  }).join('');
   return panes + `<div class="external-controls ${groups.length < 2 ? 'single' : ''}" id="external-controls" ${panes ? `role="tabpanel" aria-labelledby="external-pane-${externalModel.pane}"` : ''}>${panels}</div>` + (externalModel.tab === 'world' ? '<div class="actions external-world-actions"><button class="btn" data-external-reset-world>Reset world settings</button><span class="muted">Space: up / Ctrl: down</span></div>' : '');
 }
 
 function renderExternalBody() {
   const body = document.getElementById('external-body');
   if (!body) return;
+  body.classList.toggle('has-controls', !['players', 'explorer'].includes(externalModel.tab));
   body.innerHTML = externalBody();
   body.setAttribute('aria-labelledby', `external-tab-${externalModel.tab}`);
   body.scrollTop = 0;

@@ -1947,8 +1947,9 @@ def parse_external_profile(content):
 
 class ExternalProfileStore:
 
-    def __init__(self, directory, get=None):
-        self.directory = Path(directory) / 'external' / 'offsets'
+    def __init__(self, directory=None, get=None):
+        self.temporary = tempfile.TemporaryDirectory(prefix='Solace-external-')
+        self.directory = Path(self.temporary.name) / 'offsets'
         self.get = get
         self.cancel = threading.Event()
         self.checked = -math.inf
@@ -1962,9 +1963,19 @@ class ExternalProfileStore:
         document = validate_external_profile(document)
         path = self.directory / (document['version'] + '.json')
         with self.lock:
+            if self.cancel.is_set():
+                raise RuntimeError('Download cancelled')
             atomic_json(path, document)
             self.cached[document['version']] = document
         return path
+
+    def close(self):
+        self.cancel.set()
+        with self.lock:
+            self.cached.clear()
+            self.failures.clear()
+            self.attempted.clear()
+            self.temporary.cleanup()
 
     def _download(self, version, pending):
         try:
@@ -1978,7 +1989,8 @@ class ExternalProfileStore:
                 self.failures.pop(version, None)
         except Exception as error:
             with self.lock:
-                self.failures[version] = error
+                if not self.cancel.is_set():
+                    self.failures[version] = error
             pending.set_exception(error)
         else:
             pending.set_result(document)
@@ -2243,6 +2255,29 @@ class ExternalMemory:
             raise ValueError('Invalid ' + group + ' section')
         return self.read_pointer(address, group)
 
+    def camera_snapshot(self, visual, camera):
+        if not self.pointer(visual) or not self.pointer(camera):
+            return None
+        matrix_offset = self.offset('VisualEngine', 'ViewMatrix')
+        position_offset = self.offset('Camera', 'Position')
+        rotation_offset = self.offset('Camera', 'Rotation')
+        if matrix_offset is None or position_offset is None or rotation_offset is None:
+            return None
+        matrix_raw = self.read(visual + matrix_offset, 64)
+        position_raw = self.read(camera + position_offset, 12)
+        rotation_raw = self.read(camera + rotation_offset, 36)
+        if any(data is None or len(data) != size for data, size in (
+                (matrix_raw, 64), (position_raw, 12), (rotation_raw, 36))):
+            return None
+        matrix = struct.unpack('<16f', matrix_raw)
+        camera_position = struct.unpack('<3f', position_raw)
+        camera_rotation = struct.unpack('<9f', rotation_raw)
+        if not ExternalGeometry.valid(matrix, 16) or not any(matrix):
+            return None
+        if not ExternalGeometry.valid(camera_position) or not ExternalGeometry.rotation_valid(camera_rotation):
+            return None
+        return matrix, camera_position, camera_rotation
+
     def roots(self):
         failures = []
 
@@ -2319,8 +2354,10 @@ class ExternalMemory:
                 if self.class_name(camera, True, True) != 'Camera':
                     camera = 0
                 loaded = self.field(datamodel, 'DataModel', 'GameLoaded', 'B', None) if self.offset('DataModel', 'GameLoaded') is not None else 1
+                if loaded is None:
+                    raise ValueError('GameLoaded flag unreadable')
                 if loaded not in (0, 1):
-                    raise ValueError('GameLoaded flag unreadable' if loaded is None else 'Invalid GameLoaded flag')
+                    loaded = int(self.camera_snapshot(visual, camera) is not None)
                 roots = {'datamodel': datamodel, 'workspace': workspace, 'players': players, 'visual': visual,
                     'camera': camera, 'lighting': self.find(datamodel, 'Lighting', True, True),
                     'local_player': self.pointer_field(players, 'Player', 'LocalPlayer'), 'loaded': loaded == 1,
@@ -2815,24 +2852,19 @@ class ExternalPlayerCache:
             self.players = tuple(child for child in memory.all_children(roots['players']) if memory.class_name(child) == 'Player')
         roots = self.roots
         loaded = memory.field(roots['datamodel'], 'DataModel', 'GameLoaded', 'B', None) if memory.offset('DataModel', 'GameLoaded') is not None else roots['loaded']
-        if loaded not in (0, 1):
+        if loaded is None:
             self.root_at = -math.inf
-            raise ValueError('GameLoaded flag unreadable' if loaded is None else 'Invalid GameLoaded flag')
+            raise ValueError('GameLoaded flag unreadable')
+        if loaded not in (0, 1):
+            loaded = roots['loaded']
         if not loaded or not roots['camera']:
             self.root_at = -math.inf
             raise ValueError('Roblox game loading' if not loaded else 'Camera not ready')
-        matrix_offset = memory.offset('VisualEngine', 'ViewMatrix')
-        raw = memory.read(roots['visual'] + matrix_offset, 64)
-        matrix = struct.unpack('<16f', raw) if raw else ()
-        camera_position_offset = memory.offset('Camera', 'Position')
-        camera_rotation_offset = memory.offset('Camera', 'Rotation')
-        camera_position_raw = memory.read(roots['camera'] + camera_position_offset, 12)
-        camera_rotation_raw = memory.read(roots['camera'] + camera_rotation_offset, 36)
-        camera_position = struct.unpack('<3f', camera_position_raw) if camera_position_raw else ()
-        camera_rotation = struct.unpack('<9f', camera_rotation_raw) if camera_rotation_raw else ()
-        if not ExternalGeometry.valid(matrix, 16) or not any(matrix) or not ExternalGeometry.valid(camera_position) or not ExternalGeometry.rotation_valid(camera_rotation):
+        snapshot = memory.camera_snapshot(roots['visual'], roots['camera'])
+        if snapshot is None:
             self.root_at = -math.inf
             raise ValueError('Camera snapshot unavailable')
+        matrix, camera_position, camera_rotation = snapshot
         player_entries = [(player, False) for player in sorted(self.players, key=lambda address: address != roots['local_player'])]
         if settings['esp']['npcs']:
             characters = {memory.field(player, 'Player', 'ModelInstance') for player in self.players}
@@ -3400,7 +3432,7 @@ class ExternalEngine:
         self.directory = Path(directory)
         self.session = session if isinstance(session, str) and re.fullmatch('[a-f0-9]{32}', session) else ''
         self.config = ExternalSettings._validated(config or default_external_settings())
-        self.profiles = profiles or ExternalProfileStore(directory)
+        self.profiles = profiles or ExternalProfileStore()
         self.process_factory = process_factory or (lambda pid: AdvancedInjector(pid, lambda message: None, read_only=True))
         self.memory_factory = memory_factory or ExternalMemory
         self.controller = controller
@@ -3789,10 +3821,15 @@ class ExternalEngine:
     def shutdown(self):
         self.stop.set()
         self.profiles.cancel.set()
-        if self.thread and self.thread is not threading.current_thread():
-            self.thread.join(timeout=3)
-        elif self.memory:
-            self.memory.close()
+        try:
+            if self.thread and self.thread is not threading.current_thread():
+                self.thread.join(timeout=3)
+            elif self.memory:
+                self.memory.close()
+        finally:
+            close = getattr(self.profiles, 'close', None)
+            if close:
+                close()
 
 _EXTERNAL_NATIVE = None
 
@@ -6679,7 +6716,7 @@ def data_directory():
         with tempfile.TemporaryDirectory(prefix='.Solace-migration-', dir=base) as temporary:
             stage = Path(temporary) / APP_NAME
             stage.mkdir()
-            for name in ('status.json', 'wallpapers', 'offsets', 'repository', 'prefixes.json', 'external/settings.json', 'external/offsets'):
+            for name in ('status.json', 'wallpapers', 'offsets', 'repository', 'prefixes.json', 'external/settings.json'):
                 source = legacy / name
                 target = stage / name
                 if source.is_symlink() or not source.exists():
@@ -9587,18 +9624,17 @@ def run_tests():
             self.assertNotIn('command', validated)
             self.assertNotIn('Command', validated['offsets']['Player'])
 
-        def test_store_uses_validated_offline_cache(self):
+        def test_store_uses_validated_session_cache(self):
             with tempfile.TemporaryDirectory() as directory:
                 get = Mock(side_effect=requests.ConnectionError('offline'))
                 store = ExternalProfileStore(directory, get=get)
                 path = store.save(EXTERNAL_FIXTURE_PROFILE)
                 self.assertTrue(path.is_file())
-                restored = ExternalProfileStore(directory, get=get)
-                profile = restored.document(EXTERNAL_FIXTURE_PROFILE['version'])
+                profile = store.document(EXTERNAL_FIXTURE_PROFILE['version'])
                 self.assertEqual(profile, validate_external_profile(EXTERNAL_FIXTURE_PROFILE))
                 self.assertEqual(get.call_count, 2)
                 profile['offsets']['Player']['Team'] = 0
-                self.assertNotEqual(profile, restored.document(EXTERNAL_FIXTURE_PROFILE['version']))
+                self.assertNotEqual(profile, store.document(EXTERNAL_FIXTURE_PROFILE['version']))
                 self.assertEqual(get.call_count, 2)
 
         def test_stale_download_cannot_attach(self):
@@ -9807,8 +9843,10 @@ def run_tests():
                     EXTERNAL_OFFSET_URL.rsplit('/', 1)[0] + '/' + version + '/offsets.hpp'
                     for version in (first['version'], changed['version'])])
                 restored = ExternalProfileStore(directory, get=Mock(side_effect=requests.ConnectionError('offline')))
-                self.assertEqual(restored.document(first['version']), first)
-                self.assertEqual(restored.document(changed['version']), validate_external_profile(changed))
+                self.assertNotEqual(store.directory, restored.directory)
+                for version in (first['version'], changed['version']):
+                    with self.assertRaises(requests.ConnectionError):
+                        restored.document(version)
 
         def test_preferences_are_deep_and_strict(self):
             original = default_external_settings()
@@ -10539,11 +10577,12 @@ def run_tests():
                 with self.assertRaisesRegex(ValueError, 'GameLoaded flag unreadable'):
                     self.memory.roots()
 
-        def test_invalid_loaded_flag_is_rejected(self):
+        def test_noncanonical_loaded_flag_uses_valid_camera_snapshot(self):
             for value in (2, 255):
                 self.process.set(self.process.datamodel + self.process.offset('DataModel', 'GameLoaded'), value, 'B')
-                with self.assertRaisesRegex(ValueError, 'Invalid GameLoaded flag'):
-                    self.memory.roots()
+                roots = self.memory.roots()
+                self.assertEqual(roots['datamodel'], self.process.datamodel)
+                self.assertTrue(roots['loaded'])
 
         def test_unloaded_root_remains_unloaded(self):
             self.process.set(self.process.datamodel + self.process.offset('DataModel', 'GameLoaded'), 0, 'B')
@@ -11204,11 +11243,18 @@ def run_tests():
             self.engine.tick(1.08)
             self.assertEqual(self.engine.snapshot()['state'], 'ready')
 
-        def test_invalid_loaded_flag_reports_error(self):
-            self.process.set(self.process.datamodel + self.process.offset('DataModel', 'GameLoaded'), 2, 'B')
-            self.engine.tick(1)
-            self.assertEqual(self.engine.snapshot()['state'], 'error')
-            self.assertEqual(self.engine.snapshot()['message'], 'Invalid GameLoaded flag')
+        def test_noncanonical_loaded_flag_uses_valid_camera_snapshot(self):
+            address = self.process.datamodel + self.process.offset('DataModel', 'GameLoaded')
+            for value in (2, 255):
+                self.process.set(address, value, 'B')
+                self.engine.tick(1 if value == 2 else 1.04)
+                self.assertEqual(self.engine.snapshot()['state'], 'ready')
+                self.assertEqual(len(self.engine.snapshot()['entities']), 2)
+                self.assertEqual(self.process.writes, [])
+            self.process.set(address, 2, 'B')
+            self.process.write(self.process.visual + self.process.offset('VisualEngine', 'ViewMatrix'), bytes(64))
+            self.engine.tick(2)
+            self.assertEqual(self.engine.snapshot()['state'], 'loading')
             self.assertEqual(self.engine.snapshot()['entities'], ())
 
         def test_missing_camera_keeps_loading_detail(self):
