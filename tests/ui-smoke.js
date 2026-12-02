@@ -774,6 +774,11 @@
     model.capabilities.auto_update = true;
     await savePreferences({ theme: 'dark', auto_update: false });
     check(document.querySelector('#offset-source')?.options.length === 2, 'both offset sources are retained');
+    model.settings.offset_source = 'local';
+    await poll(true);
+    check(document.querySelector('#offset-source').value === 'local', 'automatic local offset selection appears in Settings without a notification');
+    model.settings.offset_source = 'theo';
+    await poll(true);
     check(['dump-offsets', 'dump-cancel', 'sync', 'validate', 'updates', 'configs-refresh'].every(key => document.querySelector(`[data-action="${key}"]`)), 'offset and update actions are retained');
     check(document.getElementById('update-install').classList.contains('hidden'), 'no update button when current');
     model.update = { state: 'available', latest: 'v3.0.0', asset: 'Solace.exe.zip', download: 'https://github.com/fixture-owner/Solace/releases/download/v3.0.0/Solace.exe.zip', url: 'https://github.com/fixture-owner/Solace/releases/tag/v3.0.0' };

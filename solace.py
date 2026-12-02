@@ -157,10 +157,11 @@ def download_version_offsets(url, version, parse, get=None, cancel=None, *, late
 
 class OffsetStore:
 
-    def __init__(self, directory, source='theo', get=None):
+    def __init__(self, directory, source='theo', get=None, on_source_change=None):
         self.directory = Path(directory) / 'offsets'
         self.source = source
         self._get = get
+        self._on_source_change = on_source_change
         self._lock = threading.RLock()
         self._cached = {}
         self._at = {}
@@ -175,7 +176,43 @@ class OffsetStore:
                 self.source = source
                 self.revision += 1
 
-    def document(self, identity=None, force=False):
+    def _activate_local(self):
+        callback = None
+        with self._lock:
+            if self.source != 'local':
+                self.source = 'local'
+                self.revision += 1
+                callback = self._on_source_change
+        if callback:
+            callback('local')
+
+    def _local_document(self, identity, process):
+        if process is None or not isinstance(identity, dict):
+            raise ValueError('Local dump needs Roblox')
+        version = identity.get('version')
+        if not isinstance(version, str) or not re.fullmatch('version-[a-fA-F0-9]{8,64}', version):
+            raise ValueError('Roblox version unavailable')
+        if process.identity != identity:
+            raise ValueError('Roblox process identity changed')
+        key = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:24]
+        path = self.directory / (key + '.json')
+        try:
+            document = validate_offsets(config_json(read_limited(path, DOWNLOAD_MAX_BYTES)))
+            if not matches_identity(document, identity):
+                document = None
+        except (OSError, ValueError):
+            document = None
+        if document is None:
+            cached = self._cached.get(identity.get('version', '').lower(), {})
+            hints = cached.get('layout', {}) if cached.get('source') == 'theo' else {}
+            document = EDumper(process, self.cancel).dump(hints)
+            if document.get('identity') != identity:
+                raise ValueError('Roblox identity changed during dump')
+            self.save_dump(document)
+        self._activate_local()
+        return document
+
+    def document(self, identity=None, force=False, process=None):
         with self._lock:
             if self.cancel.is_set():
                 raise RuntimeError('Download cancelled')
@@ -187,9 +224,13 @@ class OffsetStore:
                 else:
                     path = self.directory / 'latest.json'
                 if not path.exists() or path.stat().st_size > DOWNLOAD_MAX_BYTES:
+                    if identity and process is not None:
+                        return self._local_document(identity, process)
                     raise ValueError('Dump offsets first')
                 document = validate_offsets(config_json(read_limited(path, DOWNLOAD_MAX_BYTES)))
                 if identity and (not matches_identity(document, identity)):
+                    if process is not None:
+                        return self._local_document(identity, process)
                     raise ValueError('Dump this Roblox version')
                 return document
             version = identity.get('version', '') if identity is not None else ''
@@ -205,13 +246,19 @@ class OffsetStore:
                 atomic_json(path, document)
             except (requests.RequestException, ValueError, OSError) as error:
                 if force:
+                    if process is not None:
+                        return self._local_document(identity, process)
                     raise
                 cached_path = path if path.is_file() else self.directory / 'theo.json'
                 try:
                     document = validate_offsets(config_json(read_limited(cached_path, DOWNLOAD_MAX_BYTES)))
                 except (OSError, ValueError):
+                    if process is not None:
+                        return self._local_document(identity, process)
                     raise error
                 if document['source'] != source or version and document['version'] != version:
+                    if process is not None:
+                        return self._local_document(identity, process)
                     raise error
                 if version and cached_path != path:
                     try:
@@ -5793,7 +5840,7 @@ if sys.platform == 'win32':
         def fetch_offsets(self, force=False):
             if OFFSET_STORE is not None:
                 try:
-                    document = OFFSET_STORE.document(identity=self.identity, force=force)
+                    document = OFFSET_STORE.document(identity=self.identity, force=force, process=self)
                     if not matches_identity(document, self.identity):
                         raise ValueError('Offsets mismatch; dump this version')
                     offsets = {}
@@ -7150,7 +7197,8 @@ class Api:
         self.revision = 0
         self.rows = self.settings.get('f')
         self.prefixes = PrefixCatalog(RESOURCES, self.settings.directory)
-        self.offset_store = OffsetStore(self.settings.directory, self.settings.get('offset_source'))
+        self.offset_store = OffsetStore(self.settings.directory, self.settings.get('offset_source'),
+            on_source_change=self._automatic_offset_source_changed)
         OFFSET_STORE = self.offset_store
         self.repository = RepositoryConfigs(RESOURCES, self.settings.directory)
         self._config_lock = threading.Lock()
@@ -7228,6 +7276,14 @@ class Api:
         with self.lock:
             self.log_id += 1
             self.logs.append({'id': self.log_id, 'time': datetime.now().strftime('%H:%M:%S'), 'text': str(message)[:4096]})
+
+    def _automatic_offset_source_changed(self, source):
+        try:
+            self.settings.set('offset_source', source)
+        except OSError:
+            with self.settings.lock:
+                self.settings.data['offset_source'] = source
+                self.settings._needs_save = True
 
     @staticmethod
     def _validate_repository_file(name, data, *, is_presets=None):

@@ -2400,6 +2400,8 @@ function mixColor(left, right, amount) {
 
 function syncCustomize() {
   if (app.page !== 'settings') return;
+  const offsetSource = document.getElementById('offset-source');
+  if (offsetSource && offsetSource !== document.activeElement) offsetSource.value = app.settings.offset_source;
   const theme = document.getElementById('theme-select');
   if (theme && theme !== document.activeElement) theme.value = app.settings.theme;
   for (const id of ['custom-color', 'custom-color-hex']) {
